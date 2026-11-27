@@ -148,6 +148,7 @@ textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:
           <select id="R"><option value="1500">1,5 km</option><option value="2000" selected>2 km</option><option value="3000">3 km</option></select>
         </div>
         <p class="note" id="mapMsg" aria-live="polite"></p>
+        <p class="note" id="dataMsg" style="margin-top:4px"></p>
       </details>
 
       <details class="card" open>
@@ -393,7 +394,7 @@ async function loadTerrain(lat,lon){
   const my=++token;
   G=mkGeo(lat,lon,S.R);M=emptyGrid();R=null;
   S.lkoX=M.w/2;S.lkoY=M.h/2;S.sel=0;
-  mapMsg('Gelände und Haltestellen werden geladen …');renderPanels();
+  mapMsg('Gelände und Haltestellen werden geladen …');$('#dataMsg').textContent='Daten werden geladen …';renderPanels();
   const msg=[],els=[];let tOk=false;
   const em=e=>(e&&e.message?e.message:'Fehler');
   try{const j=await overpass(terrainQuery());if(my!==token)return;els.push(...j.elements);tOk=true}catch(e){msg.push('Gelände: '+em(e))}
@@ -402,6 +403,7 @@ async function loadTerrain(lat,lon){
   M=buildTerrain({elements:els});
   try{const hj=await overpass(hospQuery());if(my!==token)return;M.hosp=parseHosp(hj,M.w)}catch(e){M.hosp=[];msg.push('Krankenhäuser: '+em(e))}
   if(my!==token)return;
+  $('#dataMsg').textContent=(tOk?'Gelände geladen':'Gelände nicht geladen')+': '+M.lines.length+' Linien, '+M.objs.length+' Objekte, '+M.hosp.length+' Krankenhäuser'+(msg.length?'. Fehler bei: '+msg.join('; '):'.');
   mapMsg((tOk?'Gelände geladen':'Gelände nicht geladen (gleichmäßig angenommen)')+': '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte, '+M.hosp.length+' Krankenhäuser.'+(msg.length?' Fehler bei: '+msg.join('; ')+'. „Gelände neu laden“ versucht es erneut.':' Daten © OpenStreetMap-Mitwirkende.'));
   want=true;renderLineCfg();recompute();
 }
