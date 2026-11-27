@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Absuche Live</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+/* Layout: Karte links (auf dem Handy oben, haftet), Ergebnisse und Eingaben daneben bzw. darunter */
+:root{
+  --bg:#eef0f3; --surface:#ffffff; --ink:#14202b; --mute:#5b6875; --line:#d6dce3;
+  --accent:#1b5fa7; --accent-ink:#ffffff; --soft:#e6eef7; --warn:#a15c07; --warn-bg:#fdf1dc;
+  --sans:'IBM Plex Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#10161c; --surface:#18212a; --ink:#e6ebf0; --mute:#93a1ae; --line:#2b3844;
+    --accent:#6aa8ec; --accent-ink:#0b1722; --soft:#1e2c3b; --warn:#f0b35c; --warn-bg:#2d2412;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#10161c; --surface:#18212a; --ink:#e6ebf0; --mute:#93a1ae; --line:#2b3844;
+  --accent:#6aa8ec; --accent-ink:#0b1722; --soft:#1e2c3b; --warn:#f0b35c; --warn-bg:#2d2412;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);-webkit-text-size-adjust:100%}
+.app{max-width:1220px;margin:0 auto;padding:0 16px 48px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0 10px}
+h1{font-size:20px;line-height:1.2;margin:0;font-weight:600;text-wrap:balance}
+.sub{margin:2px 0 0;color:var(--mute);font-size:13px}
+.tag{font-size:12px;font-weight:600;color:var(--accent);background:var(--soft);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.mapcol,.panels{min-width:0}
+@media (min-width:900px){
+  .grid{grid-template-columns:minmax(0,1.3fr) minmax(340px,1fr);align-items:start}
+  .mapcol{position:sticky;top:8px}
+  .mapbox{height:min(70vh,680px)}
+}
+.mapcol{z-index:5;background:var(--bg);padding-bottom:6px}
+@media (max-width:899px){
+  .mapcol{position:sticky;top:0;padding-top:6px}
+  .mapbox{height:min(70vw,40vh);min-height:220px}
+}
+.mapbox{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#dfe3e6;isolation:isolate}
+#map{position:absolute;inset:0}
+.mk{display:flex;align-items:center;justify-content:center;height:20px;min-width:24px;padding:0 6px;border-radius:10px;border:1.5px solid #fff;color:#fff;font:700 11px/1 sans-serif;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.lko{display:flex;align-items:center;justify-content:center;height:24px;width:40px;border-radius:12px;background:#d9232d;border:2px solid #fff;color:#fff;font:700 11px/1 sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.chips{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;-webkit-overflow-scrolling:touch}
+.chip{flex:0 0 auto;display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 13px var(--sans);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip i{width:10px;height:10px;border-radius:50%;display:inline-block}
+.info{font-size:13px;color:var(--mute);padding:4px 2px 0;min-height:22px}
+.panels{display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.card h2{font-size:15px;margin:0 0 10px;font-weight:600}
+details.card>summary{cursor:pointer;font-weight:600;font-size:15px;list-style:none;display:flex;align-items:center;justify-content:space-between;min-height:24px}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary::after{content:"+";font-family:var(--mono);color:var(--mute)}
+details.card[open]>summary::after{content:"−"}
+details.card[open]>summary{margin-bottom:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.tile{background:var(--soft);border-radius:8px;padding:10px 12px}
+.tile .l{font-size:12px;color:var(--mute)}
+.tile .v{font:500 20px/1.2 var(--mono);font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .s{font-size:12px;color:var(--mute);margin-top:2px}
+.note{margin:10px 0 0;font-size:13px;color:var(--mute)}
+.warn{margin:10px 0 0;font-size:13px;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:8px 10px}
+.row{display:grid;gap:4px;margin-bottom:12px}
+.row:last-child{margin-bottom:0}
+label,.lab{font-size:13px;font-weight:500}
+select,input[type="number"],input[type="text"],input[type="password"]{width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:15px var(--sans);padding:0 10px}
+.rng{display:flex;align-items:center;gap:12px}
+.rng input[type="range"]{flex:1;min-width:0;accent-color:var(--accent);height:32px}
+.rng output{min-width:84px;text-align:right;font:500 13px var(--mono);font-variant-numeric:tabular-nums}
+.inline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.check{display:flex;align-items:center;gap:10px;min-height:36px;font-size:14px;font-weight:400}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--mute);text-align:left;padding:4px 8px 6px 0;white-space:nowrap}
+td{padding:7px 8px 7px 0;border-top:1px solid var(--line);white-space:nowrap}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;vertical-align:baseline}
+ul.l{margin:0;padding:0 0 0 18px;font-size:14px}
+ul.l li{margin:4px 0}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{min-height:40px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:500 14px var(--sans);cursor:pointer}
+.btn.on,.btn.main{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.linecfg{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:6px 12px;align-items:center;margin-bottom:6px}
+.linecfg .check{min-height:32px}
+#lineCfg{max-height:280px;overflow:auto}
+textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:12px/1.4 var(--mono);padding:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div>
+      <h1>Absuche – Lageplanung live</h1>
+      <p class="sub">Aktuelle Karte, Suchbereich nach Weg und Zeit, von innen nach außen</p>
+    </div>
+    <span class="tag" id="tag">OpenStreetMap</span>
+  </header>
+
+  <div class="grid">
+    <section class="mapcol" aria-label="Karte">
+      <div class="mapbox"><div id="map" role="application" aria-label="Karte"></div></div>
+      <div class="chips" id="chips"></div>
+      <div class="info" id="info" aria-live="polite">Ort suchen oder Karte antippen, um den letzten bekannten Ort zu setzen.</div>
+    </section>
+
+    <section class="panels">
+      <div class="card" id="summary"></div>
+
+      <details class="card" open>
+        <summary>Karte und Ort</summary>
+        <div class="row">
+          <label for="q">Ort oder Adresse suchen</label>
+          <div class="inline"><input type="text" id="q" placeholder="z. B. Marktplatz, Musterstadt" autocomplete="off"><button class="btn main" id="bSearch">Suchen</button></div>
+        </div>
+        <div class="btns" style="margin-bottom:12px">
+          <button class="btn" id="bLko">Letzten Ort setzen</button>
+          <button class="btn" id="bGeo">Mein Standort</button>
+          <button class="btn" id="bReload">Gelände neu laden</button>
+        </div>
+        <div class="row">
+          <label for="src">Kartenquelle</label>
+          <select id="src"><option value="osm">OpenStreetMap-Karte (ohne Schlüssel)</option><option value="google">Google Maps (eigener Schlüssel)</option></select>
+        </div>
+        <div class="row">
+          <label for="style">Kartenstil (wechselt automatisch, wenn einer nicht lädt)</label>
+          <select id="style"><option value="carto">Straßenkarte</option><option value="esri">Satellit</option><option value="osm">OpenStreetMap</option><option value="topo">Topografie</option></select>
+        </div>
+        <div class="row" id="keyRow" hidden>
+          <label for="gkey">Google-API-Schlüssel (Maps JavaScript API, Abrechnung aktiv)</label>
+          <div class="inline"><input type="password" id="gkey" autocomplete="off" spellcheck="false"><button class="btn" id="bKey">Übernehmen</button></div>
+        </div>
+        <div class="row">
+          <label for="R">Radius des geladenen Geländes</label>
+          <select id="R"><option value="1500">1,5 km</option><option value="2000" selected>2 km</option><option value="3000">3 km</option></select>
+        </div>
+        <p class="note" id="mapMsg" aria-live="polite"></p>
+      </details>
+
+      <details class="card" open>
+        <summary>Eingaben</summary>
+        <div class="row">
+          <label for="profile">Beweglichkeit der vermissten Person</label>
+          <select id="profile"></select>
+        </div>
+        <div class="row">
+          <label for="speed">Gehgeschwindigkeit (Richtwert, anpassbar)</label>
+          <div class="rng"><input type="range" id="speed" data-k="speed" min="0.5" max="6" step="0.1"><output id="o-speed"></output></div>
+        </div>
+        <div class="row">
+          <label for="minutes">Zeit seit letztem Kontakt</label>
+          <div class="rng"><input type="range" id="minutes" data-k="minutes" min="10" max="480" step="5"><output id="o-minutes"></output></div>
+        </div>
+        <div class="row">
+          <label for="move">Anteil reine Gehzeit (Pausen, Orientierungslosigkeit)</label>
+          <div class="rng"><input type="range" id="move" data-k="move" min="30" max="100" step="5"><output id="o-move"></output></div>
+        </div>
+        <div class="row">
+          <label for="K">Zonen von innen nach außen</label>
+          <div class="rng"><input type="range" id="K" data-k="K" min="2" max="6" step="1"><output id="o-K"></output></div>
+        </div>
+        <div class="row">
+          <label for="N">Verfügbare Trupps</label>
+          <div class="rng"><input type="range" id="N" data-k="N" min="1" max="12" step="1"><output id="o-N"></output></div>
+        </div>
+        <div class="row">
+          <label for="width">Suchbreite je Trupp</label>
+          <div class="rng"><input type="range" id="width" data-k="width" min="10" max="80" step="5"><output id="o-width"></output></div>
+        </div>
+        <div class="row">
+          <label for="vs">Suchgeschwindigkeit</label>
+          <div class="rng"><input type="range" id="vs" data-k="vs" min="0.5" max="4" step="0.1"><output id="o-vs"></output></div>
+        </div>
+        <div class="row">
+          <label for="objMin">Zeit je Objekt (Schuppen, Garage, Ruine)</label>
+          <div class="rng"><input type="range" id="objMin" data-k="objMin" min="2" max="30" step="1"><output id="o-objMin"></output></div>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="transit" data-k="transit"> Öffentlicher Nahverkehr fährt und kann genutzt worden sein</label>
+          <div id="lineCfg"></div>
+        </div>
+      </details>
+
+      <div class="card" id="plan"></div>
+      <div class="card" id="trupps"></div>
+      <div class="card" id="oepnv"></div>
+
+      <details class="card">
+        <summary>Annahmen und Grenzen</summary>
+        <ul class="l">
+          <li>Zeitbudget = Zeit seit letztem Kontakt × Anteil reine Gehzeit.</li>
+          <li>Gelände aus OpenStreetMap: Wege und Straßen (außer Autobahn) 100 %, Wald, Gebüsch und Feuchtgebiet langsamer, Wasser gesperrt, alles andere gilt als Feld. Brücken über Wasser sind begehbar. Höhenunterschiede fehlen.</li>
+          <li>Gebäude sperren keine Flächen. Als Objekte zählen Schuppen, Garagen, Scheunen, Ruinen, Gewächshäuser und als verlassen markierte Gebäude.</li>
+          <li>Zonen sind gleich breite Gehzeitbänder um den letzten bekannten Ort. Sektoren teilen jede Zone nach Aufwand gleichmäßig auf die Trupps auf.</li>
+          <li>Linien und Haltestellen stammen aus OpenStreetMap-Routen. Takt und Fahrgeschwindigkeit sind Standardwerte zum Anpassen, echte Fahrpläne fehlen. Wartezeit = halber Takt. Fahrten über den Rand des geladenen Bereichs sind nicht berücksichtigt.</li>
+          <li>Geschwindigkeiten und Suchleistung sind Richtwerte, keine amtlichen Werte.</li>
+          <li>Die Karte und die Geodaten kommen live aus dem Internet. Die Kartenkacheln und Geodaten-Server von OpenStreetMap sind für leichte Nutzung gedacht. Für Dauerbetrieb einen eigenen Server oder einen Anbieter verwenden.</li>
+          <li>Die Suchfläche wächst mit der Zeit. Nach Änderungen der Lage neu berechnen lassen.</li>
+        </ul>
+      </details>
+    </section>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+(()=>{
+'use strict';
+const $=s=>document.querySelector(s);
+const nf=(x,d=0)=>x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const dur=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
+const CELL=25;   // Meter je Rasterzelle
+const OP=4;      // Pixel je Zelle im Overlay
+const ZC=['#c92a2a','#e8590c','#f08c00','#74a52a','#1f9d6b','#1c7ed6'];
+const TNAME=['Feld','Straße oder Weg','Wald oder Gebüsch','Wasser','Gebäude','Gelände (unbekannt)'];
+const SF=[1,1,0.5,0,0,1];
+const PROFILES={
+  fit:{n:'Gut zu Fuß (Erwachsener, fit)',v:4.5,field:0.8,forest:0.5},
+  aelter:{n:'Eingeschränkt (älter, langsam)',v:2.8,field:0.6,forest:0.25},
+  stark:{n:'Stark eingeschränkt (Rollator, fortgeschrittene Demenz)',v:1.5,field:0.3,forest:0.1},
+  kind:{n:'Kind (ca. 6 bis 10 Jahre)',v:3.0,field:0.7,forest:0.4},
+  rolli:{n:'Rollstuhl oder Gehwagen',v:2.5,field:0.15,forest:0}
+};
+const LINEDEF={
+  bus:{label:'Bus',interval:30,speed:20,detour:1.25,ch:'B'},
+  tram:{label:'Tram',interval:12,speed:18,detour:1.2,ch:'T'},
+  subway:{label:'U-Bahn',interval:8,speed:32,detour:1.1,ch:'U'},
+  light_rail:{label:'S-Bahn',interval:15,speed:38,detour:1.1,ch:'S'},
+  train:{label:'Bahn',interval:60,speed:55,detour:1.05,ch:'Z'}
+};
+const S={profile:'aelter',speed:2.8,minutes:35,move:60,K:4,N:8,width:40,vs:2.0,objMin:8,transit:true,R:2000,
+  lkoX:0,lkoY:0,sel:0,layers:{zones:true,sectors:true,oepnv:true},mode:null,src:'osm',key:'',hasLko:false,lat:null,lng:null};
+let G=null,M=null,R=null,A=null,want=false,token=0;
+try{S.key=localStorage.getItem('absuche_gkey')||''}catch(_){}
+
+/* ---------- Geo ---------- */
+function mkGeo(lat,lon,r){const c=Math.cos(lat*Math.PI/180);return {lat0:lat,lon0:lon,R:r,kx:111320*c,ky:110574}}
+const toCell=(lat,lon)=>({x:((lon-G.lon0)*G.kx+G.R)/CELL,y:(G.R-(lat-G.lat0)*G.ky)/CELL});
+const toLL=(cx,cy)=>({lat:G.lat0+(G.R-cy*CELL)/G.ky,lng:G.lon0+(cx*CELL-G.R)/G.kx});
+function gridBounds(){const a=toLL(0,0),b=toLL(M.w,M.h);return {n:a.lat,w:a.lng,s:b.lat,e:b.lng}}
+
+/* ---------- Gelände aus OpenStreetMap ---------- */
+function emptyGrid(){const n=Math.ceil(2*S.R/CELL);return {w:n,h:n,cellM:CELL,codes:new Uint8Array(n*n).fill(5),objs:[],lines:[],loaded:false}}
+function joinRings(segs){
+  const rings=[],used=new Array(segs.length).fill(false);
+  const eq=(a,b)=>Math.abs(a.lat-b.lat)<1e-7&&Math.abs(a.lon-b.lon)<1e-7;
+  for(let i=0;i<segs.length;i++){
+    if(used[i])continue;used[i]=true;let cur=segs[i].slice(),guard=0;
+    while(cur.length&&!eq(cur[0],cur[cur.length-1])&&guard++<800){
+      let found=false;
+      for(let j=0;j<segs.length;j++){
+        if(used[j])continue;const s=segs[j];
+        if(eq(cur[cur.length-1],s[0])){cur=cur.concat(s.slice(1));used[j]=true;found=true;break}
+        if(eq(cur[cur.length-1],s[s.length-1])){cur=cur.concat(s.slice(0,-1).reverse());used[j]=true;found=true;break}
+      }
+      if(!found)break;
+    }
+    if(cur.length>3&&eq(cur[0],cur[cur.length-1]))rings.push(cur);
+  }
+  return rings;
+}
+function buildTerrain(j){
+  const n=Math.ceil(2*S.R/CELL),codes=new Uint8Array(n*n); // 0 = Feld
+  const pt=g=>({x:((g.lon-G.lon0)*G.kx+G.R)/CELL,y:(G.R-(g.lat-G.lat0)*G.ky)/CELL});
+  const put=(x,y,c)=>{if(x>=0&&y>=0&&x<n&&y<n)codes[y*n+x]=c};
+  const fillPoly=(ring,c)=>{
+    let y0=1e9,y1=-1e9;ring.forEach(p=>{if(p.y<y0)y0=p.y;if(p.y>y1)y1=p.y});
+    for(let y=Math.max(0,Math.ceil(y0-0.5));y<=Math.min(n-1,Math.floor(y1-0.5));y++){
+      const yc=y+0.5,xs=[];
+      for(let i=0,k=ring.length-1;i<ring.length;k=i++){
+        const a=ring[i],b=ring[k];
+        if((a.y>yc)!==(b.y>yc))xs.push(a.x+(yc-a.y)/(b.y-a.y)*(b.x-a.x));
+      }
+      xs.sort((p,q)=>p-q);
+      for(let q=0;q+1<xs.length;q+=2)for(let x=Math.max(0,Math.ceil(xs[q]-0.5));x<=Math.min(n-1,Math.floor(xs[q+1]-0.5));x++)put(x,y,c);
+    }
+  };
+  const sd=(px,py,ax,ay,bx,by)=>{const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy;let t=l?((px-ax)*dx+(py-ay)*dy)/l:0;t=Math.max(0,Math.min(1,t));return Math.hypot(ax+t*dx-px,ay+t*dy-py)};
+  const polyline=(pts,wd,c)=>{
+    for(let s=0;s<pts.length-1;s++){
+      const a=pts[s],b=pts[s+1];
+      if(Math.max(a.x,b.x)<-2||Math.min(a.x,b.x)>n+2||Math.max(a.y,b.y)<-2||Math.min(a.y,b.y)>n+2)continue;
+      const x0=Math.max(0,Math.floor(Math.min(a.x,b.x)-wd)),x1=Math.min(n-1,Math.ceil(Math.max(a.x,b.x)+wd));
+      const y0=Math.max(0,Math.floor(Math.min(a.y,b.y)-wd)),y1=Math.min(n-1,Math.ceil(Math.max(a.y,b.y)+wd));
+      for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(sd(x+0.5,y+0.5,a.x,a.y,b.x,b.y)<=wd/2)put(x,y,c);
+    }
+  };
+  const els=j.elements||[];
+  const rings=el=>{
+    if(el.type==='way'&&el.geometry){const g=el.geometry;
+      if(g.length>3&&g[0].lat===g[g.length-1].lat&&g[0].lon===g[g.length-1].lon)return [g.map(pt)];return []}
+    if(el.type==='relation'&&el.members&&el.members.some(m=>m.geometry)){
+      return joinRings(el.members.filter(m=>m.type==='way'&&m.role!=='inner'&&m.geometry).map(m=>m.geometry)).map(r=>r.map(pt));
+    }
+    return [];
+  };
+  const areaCode=t=>{
+    if(t.natural==='water'||t.landuse==='reservoir'||t.landuse==='basin')return 3;
+    if(t.natural==='wood'||t.natural==='wetland'||t.natural==='scrub'||t.landuse==='forest')return 2;
+    return -1;
+  };
+  const areas=els.filter(e=>(e.type==='way'||e.type==='relation')&&e.tags&&!e.tags.route&&areaCode(e.tags)>=0);
+  areas.filter(e=>areaCode(e.tags)===2).forEach(e=>rings(e).forEach(r=>fillPoly(r,2)));
+  areas.filter(e=>areaCode(e.tags)===3).forEach(e=>rings(e).forEach(r=>fillPoly(r,3)));
+  els.forEach(e=>{if(e.type==='way'&&e.geometry&&e.tags&&(e.tags.waterway==='river'||e.tags.waterway==='canal'))polyline(e.geometry.map(pt),1.2,3)});
+  const skip=/^(motorway|motorway_link|construction|proposed|raceway|bus_guideway|elevator|corridor)$/;
+  els.forEach(e=>{
+    if(e.type!=='way'||!e.geometry||!e.tags||!e.tags.highway||skip.test(e.tags.highway)||e.tags.tunnel==='yes')return;
+    polyline(e.geometry.map(pt),1.5,1);
+  });
+  const objs=[];
+  els.forEach(e=>{if(e.type==='way'&&e.center&&e.tags){const c=pt(e.center);if(c.x>=0&&c.y>=0&&c.x<n&&c.y<n)objs.push({x:c.x,y:c.y})}});
+  // Linien
+  const nodes=new Map();els.forEach(e=>{if(e.type==='node')nodes.set(e.id,e)});
+  const groups=new Map();
+  els.filter(e=>e.type==='relation'&&e.tags&&e.tags.route&&LINEDEF[e.tags.route]).forEach(r=>{
+    const mem=r.members||[];
+    const pick=re=>mem.filter(m=>m.type==='node'&&re.test(m.role||'')).map(m=>nodes.get(m.ref)).filter(Boolean);
+    let st=pick(/^stop/);if(st.length<2)st=pick(/^platform/);
+    const stops=[];
+    st.forEach(nd=>{
+      const c=pt(nd);if(c.x<0||c.y<0||c.x>=n||c.y>=n)return;
+      const nm=(nd.tags&&nd.tags.name)||'Haltestelle',last=stops[stops.length-1];
+      if(last&&last.n===nm&&Math.hypot(last.x-c.x,last.y-c.y)<4)return;
+      stops.push({n:nm,x:c.x,y:c.y});
+    });
+    if(stops.length<2)return;
+    const key=r.tags.route+'|'+(r.tags.ref||r.tags.name||r.id),prev=groups.get(key);
+    if(!prev||stops.length>prev.stops.length)groups.set(key,{typ:r.tags.route,tags:r.tags,stops});
+  });
+  const lines=[...groups.values()].sort((a,b)=>b.stops.length-a.stops.length).slice(0,14).map((g,i)=>{
+    const d=LINEDEF[g.typ],nm=g.tags.ref?d.label+' '+g.tags.ref:(g.tags.name||d.label);
+    return {id:'l'+i,name:nm,type:g.typ,ch:d.ch,on:true,interval:d.interval,speed:d.speed,detour:d.detour,stops:g.stops};
+  });
+  return {w:n,h:n,cellM:CELL,codes,objs,lines,loaded:true};
+}
+function overpassQuery(){
+  const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
+  const bb='('+b.lat.toFixed(5)+','+a.lng.toFixed(5)+','+a.lat.toFixed(5)+','+b.lng.toFixed(5)+')';
+  return '[out:json][timeout:60];'+
+   '(way["highway"]["highway"!~"^(motorway|motorway_link|construction|proposed|raceway|bus_guideway)$"]["tunnel"!="yes"]'+bb+';'+
+   'way["natural"~"^(water|wood|wetland|scrub)$"]'+bb+';way["landuse"~"^(forest|reservoir|basin)$"]'+bb+';way["waterway"~"^(river|canal)$"]'+bb+';);out geom;'+
+   '(relation["natural"="water"]'+bb+';relation["landuse"="forest"]'+bb+';relation["natural"="wood"]'+bb+';);out geom;'+
+   '(way["building"~"^(shed|garage|garages|barn|hut|cabin|farm_auxiliary|ruins|greenhouse|stable|kiosk|carport|service)$"]'+bb+';way["building"]["abandoned"="yes"]'+bb+';way["abandoned:building"]'+bb+';);out center;'+
+   'relation["route"~"^(bus|tram|train|subway|light_rail)$"]'+bb+'->.r;.r out body;'+
+   '(node(r.r:"stop");node(r.r:"stop_entry_only");node(r.r:"stop_exit_only");node(r.r:"platform");node(r.r:"platform_entry_only");node(r.r:"platform_exit_only"););out;';
+}
+async function overpass(q){
+  const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let err=null;
+  for(const u of urls){
+    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);
+    try{
+      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal});
+      if(!r.ok)throw new Error('HTTP '+r.status);
+      return await r.json();
+    }catch(e){err=e}finally{clearTimeout(to)}
+  }
+  throw err;
+}
+async function loadTerrain(lat,lon){
+  const my=++token;
+  G=mkGeo(lat,lon,S.R);M=emptyGrid();R=null;
+  S.lkoX=M.w/2;S.lkoY=M.h/2;S.sel=0;
+  mapMsg('Gelände und Haltestellen werden geladen …');renderPanels();
+  try{
+    const j=await overpass(overpassQuery());
+    if(my!==token)return;
+    M=buildTerrain(j);
+    mapMsg('Gelände geladen: '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte. Daten © OpenStreetMap-Mitwirkende.');
+  }catch(e){
+    if(my!==token)return;
+    M=emptyGrid();
+    mapMsg('Gelände konnte nicht geladen werden ('+(e&&e.message?e.message:'Fehler')+'). Die Berechnung nutzt gleichmäßiges Gelände ohne Haltestellen. „Gelände neu laden“ versucht es erneut.');
+  }
+  want=true;renderLineCfg();recompute();
+}
+
+/* ---------- Rechnung ---------- */
+class Heap{
+  constructor(){this.a=[];this.b=[]}
+  get size(){return this.a.length}
+  push(k,v){const a=this.a,b=this.b;let i=a.length;a.push(k);b.push(v);
+    while(i>0){const p=(i-1)>>1;if(a[p]<=k)break;a[i]=a[p];b[i]=b[p];i=p}a[i]=k;b[i]=v}
+  pop(){const a=this.a,b=this.b,rk=a[0],rv=b[0],lk=a.pop(),lv=b.pop(),n=a.length;
+    if(n){let i=0;for(;;){let c=2*i+1;if(c>=n)break;if(c+1<n&&a[c+1]<a[c])c++;if(a[c]>=lk)break;a[i]=a[c];b[i]=b[c];i=c}a[i]=lk;b[i]=lv}
+    return [rk,rv]}
+}
+const NB=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+
+function compute(){
+  const w=M.w,h=M.h,cellM=M.cellM,codes=M.codes,n=w*h,prof=PROFILES[S.profile];
+  const bf=[prof.field,1,prof.forest,0,0,prof.field];
+  const fac=new Float32Array(n);for(let i=0;i<n;i++)fac[i]=bf[codes[i]];
+  const vMpm=S.speed*1000/60;
+  const snapC=(x,y)=>{
+    const cx=Math.min(w-1,Math.max(0,Math.floor(x))),cy=Math.min(h-1,Math.max(0,Math.floor(y)));
+    if(fac[cy*w+cx]>0)return cy*w+cx;
+    let best=-1,bd=1e9;
+    for(let r=1;r<Math.min(60,Math.max(w,h))&&best<0;r++){
+      for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+        if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;
+        const nx=cx+dx,ny=cy+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;
+        const i=ny*w+nx;if(fac[i]>0){const d=dx*dx+dy*dy;if(d<bd){bd=d;best=i}}
+      }
+    }
+    return best;
+  };
+  const src=snapC(S.lkoX,S.lkoY);
+  const extra=new Map();
+  M.lines.forEach(L=>{
+    L.sIdx=L.stops.map(s=>snapC(s.x,s.y));
+    if(!S.transit||!L.on)return;
+    const sp=L.speed*1000/60;
+    for(let a=0;a<L.stops.length;a++)for(let b=0;b<L.stops.length;b++){
+      const ia=L.sIdx[a],ib=L.sIdx[b];if(a===b||ia<0||ib<0||ia===ib)continue;
+      const d=Math.hypot(L.stops[a].x-L.stops[b].x,L.stops[a].y-L.stops[b].y)*cellM*L.detour;
+      let arr=extra.get(ia);if(!arr){arr=[];extra.set(ia,arr)}
+      arr.push({to:ib,c:L.interval/2+d/sp});
+    }
+  });
+  function dijk(useExtra){
+    const t=new Float64Array(n).fill(Infinity);if(src<0)return t;
+    t[src]=0;const hp=new Heap();hp.push(0,src);
+    while(hp.size){
+      const e=hp.pop(),d=e[0],u=e[1];if(d>t[u])continue;
+      const ux=u%w,uy=(u/w)|0,fu=fac[u];
+      for(let q=0;q<8;q++){
+        const dx=NB[q][0],dy=NB[q][1],nx=ux+dx,ny=uy+dy;if(nx<0||ny<0||nx>=w||ny>=h)continue;
+        const v=ny*w+nx,fv=fac[v];if(fv<=0)continue;
+        if(dx&&dy&&(fac[uy*w+nx]<=0||fac[ny*w+ux]<=0))continue;
+        const nd=d+cellM*(dx&&dy?1.4142:1)/(vMpm*(fu+fv)/2);
+        if(nd<t[v]){t[v]=nd;hp.push(nd,v)}
+      }
+      if(useExtra){const ex=extra.get(u);if(ex)for(let q=0;q<ex.length;q++){const nd=d+ex[q].c;if(nd<t[ex[q].to]){t[ex[q].to]=nd;hp.push(nd,ex[q].to)}}}
+    }
+    return t;
+  }
+  const tA=dijk(false),tB=extra.size?dijk(true):tA;
+  const T=S.minutes*S.move/100,K=S.K,N=S.N,Zt=T/K;
+  const lx=src>=0?(src%w)+0.5:0,ly=src>=0?((src/w)|0)+0.5:0;
+  const zoneOf=new Int8Array(n),sectorOf=new Int8Array(n).fill(-1),ext=new Uint8Array(n);
+  for(let i=0;i<n;i++){
+    if(fac[i]>0&&tA[i]<=T)zoneOf[i]=Math.min(K,Math.max(1,Math.ceil(tA[i]/Zt)));
+    else if(fac[i]>0&&tB[i]<=T)ext[i]=1;
+  }
+  const rate=S.width*S.vs*1000/60;
+  const cellA=cellM*cellM;
+  const zItems=[];for(let z=0;z<=K;z++)zItems.push([]);
+  let maxD=0,edge=false,extCells=0;
+  for(let i=0;i<n;i++){
+    const z=zoneOf[i];
+    if(z){
+      const x=i%w,y=(i/w)|0,dx=x+0.5-lx,dy=y+0.5-ly;
+      let ang=Math.atan2(dx,-dy);if(ang<0)ang+=Math.PI*2;
+      zItems[z].push({ang,eff:cellA/SF[codes[i]],idx:i,obj:false});
+      const dd=Math.hypot(dx,dy)*cellM;if(dd>maxD)maxD=dd;
+      if(x===0||y===0||x===w-1||y===h-1)edge=true;
+    }else if(ext[i])extCells++;
+  }
+  const oz=new Int8Array(M.objs.length),os=new Int8Array(M.objs.length).fill(-1);
+  M.objs.forEach((o,bi)=>{
+    const cx=Math.floor(o.x),cy=Math.floor(o.y);let best=-1,bt=Infinity;
+    for(let y=cy-1;y<=cy+1;y++)for(let x=cx-1;x<=cx+1;x++){
+      if(x<0||y<0||x>=w||y>=h)continue;
+      const i=y*w+x;if(fac[i]>0&&tA[i]<bt){bt=tA[i];best=i}
+    }
+    if(best<0||!zoneOf[best])return;
+    const z=zoneOf[best],x=best%w,y=(best/w)|0;
+    let ang=Math.atan2(x+0.5-lx,-(y+0.5-ly));if(ang<0)ang+=Math.PI*2;
+    oz[bi]=z;zItems[z].push({ang,eff:S.objMin*rate,idx:best,obj:true,bi});
+  });
+  const zones=[],labels=[];let cum=0,totHa=0,totObj=0;
+  for(let z=1;z<=K;z++){
+    const it=zItems[z];if(!it.length)continue;
+    it.sort((a,b)=>a.ang-b.ang);
+    let tot=0;it.forEach(o=>{tot+=o.eff});
+    const sec=[];for(let s=0;s<N;s++)sec.push({cells:0,objs:0,eff:0,sx:0,sy:0,n:0,mem:[]});
+    let run=0;
+    it.forEach(o=>{
+      const s=Math.min(N-1,Math.floor((run+o.eff/2)/tot*N));run+=o.eff;
+      const sc=sec[s];sc.eff+=o.eff;sc.n++;sc.mem.push(o.idx);sc.sx+=(o.idx%w)+0.5;sc.sy+=((o.idx/w)|0)+0.5;
+      if(o.obj){sc.objs++;os[o.bi]=s}else{sc.cells++;sectorOf[o.idx]=s}
+    });
+    let zc=0,zo=0,zmem=[],zx=0,zy=0;
+    const secOut=sec.map((sc,s)=>{
+      zc+=sc.cells;zo+=sc.objs;
+      if(sc.n){
+        const mx=sc.sx/sc.n,my=sc.sy/sc.n;let bi=sc.mem[0],bd=1e9;
+        sc.mem.forEach(i=>{const d=Math.hypot((i%w)+0.5-mx,((i/w)|0)+0.5-my);if(d<bd){bd=d;bi=i}});
+        labels.push({z,s,x:(bi%w)+0.5,y:((bi/w)|0)+0.5});
+        sc.mem.forEach(i=>{zmem.push(i);zx+=(i%w)+0.5;zy+=((i/w)|0)+0.5});
+      }
+      return {cells:sc.cells,objs:sc.objs,ha:sc.cells*cellA/10000,min:sc.eff/rate};
+    });
+    let zl=null;
+    if(zmem.length){const mx=zx/zmem.length,my=zy/zmem.length;let bi=zmem[0],bd=1e9;
+      zmem.forEach(i=>{const d=Math.hypot((i%w)+0.5-mx,((i/w)|0)+0.5-my);if(d<bd){bd=d;bi=i}});
+      zl={x:(bi%w)+0.5,y:((bi/w)|0)+0.5}}
+    const maxMin=Math.max.apply(null,secOut.map(o=>o.min));
+    const d=Math.max(5,Math.ceil(maxMin));
+    const ha=zc*cellA/10000;totHa+=ha;totObj+=zo;
+    zones.push({z,t0:(z-1)*Zt,t1:z*Zt,cells:zc,ha,objs:zo,dur:d,start:cum,end:cum+d,sec:secOut,lab:zl});
+    cum+=d;
+  }
+  const T2=T+cum*S.move/100;let cells2=0,cells1=0;
+  for(let i=0;i<n;i++){if(fac[i]>0&&tA[i]<=T2)cells2++;if(fac[i]>0&&tA[i]<=T)cells1++}
+  const stops=[];
+  M.lines.forEach(L=>L.stops.forEach((s,i)=>{
+    const idx=L.sIdx[i];if(idx<0)return;
+    const a=tA[idx],b=tB[idx];let st='none',tm=null;
+    if(a<=T){st='walk';tm=a}else if(b<=T&&S.transit&&L.on){st='ride';tm=b}
+    stops.push({L,s,idx,st,tm});
+  }));
+  R={fac,tA,tB,zoneOf,sectorOf,ext,zones,labels,oz,os,T,Zt,src,totHa,totObj,total:cum,maxD,edge,
+     extHa:extCells*cellA/10000,growHa:(cells2-cells1)*cellA/10000,growPct:cells1?(cells2-cells1)/cells1*100:0,stops,rate};
+}
+
+/* ---------- Overlay und Markierungen auf der Karte ---------- */
+function drawOverlay(){
+  const w=M.w,h=M.h,oc=R.ov||(R.ov=document.createElement('canvas')),P=OP;
+  oc.width=w*P;oc.height=h*P;const g=oc.getContext('2d'),sel=S.sel;
+  for(let i=0;i<w*h;i++){
+    const z=R.zoneOf[i],x=i%w,y=(i/w)|0;
+    if(z&&S.layers.zones){g.globalAlpha=(sel&&sel!==z)?0.1:0.42;g.fillStyle=ZC[z-1];g.fillRect(x*P,y*P,P,P)}
+    else if(R.ext[i]&&S.layers.oepnv){g.globalAlpha=0.4;g.fillStyle='#7048e8';g.fillRect(x*P,y*P,P,P)}
+  }
+  g.globalAlpha=1;
+  const reach=i=>R.zoneOf[i]>0||R.ext[i]>0;
+  const edgeLine=(i,j,vert,x,y)=>{
+    const zi=R.zoneOf[i],zj=R.zoneOf[j];let lw=0,col='#111';
+    if(reach(i)!==reach(j)){const other=reach(i)?j:i;if(R.fac[other]<=0)return;lw=2;col='#1a1a1a'}
+    else if(zi>0&&zj>0&&zi!==zj){if(!S.layers.zones)return;lw=2.4;col='#1a1a1a'}
+    else if(zi>0&&zi===zj&&R.sectorOf[i]!==R.sectorOf[j]&&R.sectorOf[i]>=0&&R.sectorOf[j]>=0){
+      if(!S.layers.sectors||(sel&&sel!==zi))return;lw=1.4;col='rgba(20,20,20,0.75)';
+    }else return;
+    g.fillStyle=col;
+    if(vert)g.fillRect((x+1)*P-lw/2,y*P,lw,P);else g.fillRect(x*P,(y+1)*P-lw/2,P,lw);
+  };
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x;
+    if(x<w-1)edgeLine(i,i+1,true,x,y);
+    if(y<h-1)edgeLine(i,i+w,false,x,y);
+  }
+  if(S.layers.zones){
+    M.objs.forEach((o,bi)=>{const z=R.oz[bi];if(!z)return;
+      g.globalAlpha=(sel&&sel!==z)?0.3:1;g.fillStyle='#fff';g.fillRect(o.x*P-3,o.y*P-3,6,6);g.fillStyle=ZC[z-1];g.fillRect(o.x*P-2,o.y*P-2,4,4)});
+    g.globalAlpha=1;
+  }
+  R.url=oc.toDataURL('image/png');
+}
+function markerList(){
+  const list=[];
+  if(!R)return list;
+  R.stops.forEach(o=>{const p=toLL(o.s.x,o.s.y);list.push({lat:p.lat,lng:p.lng,text:o.L.ch||'B',bg:o.st!=='none'?'#7048e8':'#6b7280'})});
+  if(S.layers.zones){
+    if(S.sel===0)R.zones.forEach(z=>{if(z.lab){const p=toLL(z.lab.x,z.lab.y);list.push({lat:p.lat,lng:p.lng,text:'Z'+z.z,bg:ZC[z.z-1]})}});
+    else if(S.layers.sectors)R.labels.forEach(l=>{if(l.z===S.sel){const p=toLL(l.x,l.y);list.push({lat:p.lat,lng:p.lng,text:'T'+(l.s+1),bg:ZC[l.z-1]})}});
+  }
+  return list;
+}
+function pushLayers(){
+  if(!A||!R||!M)return;
+  const b=gridBounds();A.setOverlay(R.url,b);A.markers(markerList());
+}
+function fitZones(){
+  if(!A||!R)return;
+  let x0=1e9,y0=1e9,x1=-1,y1=-1;
+  for(let i=0;i<M.w*M.h;i++){if(R.zoneOf[i]||R.ext[i]){const x=i%M.w,y=(i/M.w)|0;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(x1<0)return;
+  const a=toLL(Math.max(0,x0-3),Math.max(0,y0-3)),b=toLL(Math.min(M.w,x1+4),Math.min(M.h,y1+4));
+  A.fitBounds({n:a.lat,w:a.lng,s:b.lat,e:b.lng});
+}
+
+/* ---------- Kartenadapter ---------- */
+const PROV={
+  carto:{name:'Straßenkarte',url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',sub:'abcd',max:19,attr:'© OpenStreetMap-Mitwirkende © CARTO'},
+  esri:{name:'Satellit',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',sub:'abc',max:19,attr:'Esri, Maxar, Earthstar Geographics'},
+  osm:{name:'OpenStreetMap',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',sub:'abc',max:19,attr:'© OpenStreetMap-Mitwirkende'},
+  topo:{name:'Topografie',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,attr:'© OpenStreetMap-Mitwirkende, SRTM, © OpenTopoMap'}
+};
+const LF={
+  init(div,v){
+    this.map=L.map(div,{zoomControl:true,tap:false}).setView([v.lat,v.lng],v.z);
+    this.tl=null;this.tkey=null;this.useTiles($('#style').value||'carto');
+    this.grp=L.layerGroup().addTo(this.map);this.ov=null;this.lko=null;
+    this.map.on('click',e=>handleClick(e.latlng.lat,e.latlng.lng));
+    setTimeout(()=>this.map.invalidateSize(),250);
+  },
+  useTiles(key){
+    if(!this.map)return;
+    if(this.tl)this.tl.remove();
+    const p=PROV[key];let ok=0,err=0;this.tkey=key;
+    this.tl=L.tileLayer(p.url,{subdomains:p.sub||'abc',maxZoom:p.max,attribution:p.attr});
+    this.tl.on('tileload',()=>{ok++});
+    this.tl.on('tileerror',()=>{err++;if(ok===0&&err===4)this.fallback()});
+    this.tl.addTo(this.map);
+  },
+  fallback(){
+    const order=['carto','esri','osm','topo'],nx=order[order.indexOf(this.tkey)+1];
+    if(!nx){mapMsg('Es lassen sich keine Kartenkacheln laden. Ein Netzwerk, Browser oder Werbeblocker sperrt die Kartenserver. Datei über eine Webadresse öffnen oder die Sperre aufheben.');return}
+    mapMsg('Kartenstil „'+PROV[this.tkey].name+'“ nicht erreichbar. Wechsel zu „'+PROV[nx].name+'“.');
+    $('#style').value=nx;this.useTiles(nx);
+  },
+  destroy(){if(this.map)this.map.remove();this.map=null;this.ov=null;this.lko=null;this.tl=null},
+  setOverlay(url,b){if(this.ov)this.ov.remove();this.ov=L.imageOverlay(url,[[b.s,b.w],[b.n,b.e]],{interactive:false}).addTo(this.map)},
+  markers(list){
+    this.grp.clearLayers();
+    list.forEach(m=>L.marker([m.lat,m.lng],{icon:L.divIcon({className:'',html:'<div class="mk" style="background:'+m.bg+'">'+m.text+'</div>',iconSize:[28,20],iconAnchor:[14,10]}),interactive:false,keyboard:false}).addTo(this.grp));
+  },
+  setLko(lat,lng){
+    if(!this.lko){
+      this.lko=L.marker([lat,lng],{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:'',html:'<div class="lko">LKO</div>',iconSize:[40,24],iconAnchor:[20,12]})}).addTo(this.map);
+      this.lko.on('dragend',()=>{const p=this.lko.getLatLng();setLko(p.lat,p.lng)});
+    }else this.lko.setLatLng([lat,lng]);
+  },
+  getView(){const c=this.map.getCenter();return {lat:c.lat,lng:c.lng,z:this.map.getZoom()}},
+  flyTo(lat,lng,z){this.map.setView([lat,lng],z)},
+  fitBounds(b){this.map.fitBounds([[b.s,b.w],[b.n,b.e]],{padding:[12,12]})}
+};
+const GM={
+  init(div,v){
+    this.map=new google.maps.Map(div,{center:{lat:v.lat,lng:v.lng},zoom:v.z,gestureHandling:'greedy',streetViewControl:false,fullscreenControl:false});
+    this.ms=[];this.ov=null;this.lko=null;
+    this.map.addListener('click',e=>handleClick(e.latLng.lat(),e.latLng.lng()));
+  },
+  destroy(){
+    if(this.ov)this.ov.setMap(null);if(this.lko)this.lko.setMap(null);this.ms.forEach(m=>m.setMap(null));
+    this.map=null;this.ov=null;this.lko=null;this.ms=[];
+  },
+  setOverlay(url,b){
+    if(this.ov)this.ov.setMap(null);
+    this.ov=new google.maps.GroundOverlay(url,{north:b.n,south:b.s,east:b.e,west:b.w},{clickable:false});this.ov.setMap(this.map);
+  },
+  markers(list){
+    this.ms.forEach(m=>m.setMap(null));
+    this.ms=list.map(m=>new google.maps.Marker({position:{lat:m.lat,lng:m.lng},map:this.map,clickable:false,
+      label:{text:m.text,color:'#fff',fontSize:'11px',fontWeight:'700'},
+      icon:{path:google.maps.SymbolPath.CIRCLE,scale:12,fillColor:m.bg,fillOpacity:1,strokeColor:'#fff',strokeWeight:2}}));
+  },
+  setLko(lat,lng){
+    if(!this.lko){
+      this.lko=new google.maps.Marker({position:{lat,lng},map:this.map,draggable:true,zIndex:1000,
+        label:{text:'LKO',color:'#fff',fontSize:'10px',fontWeight:'700'},
+        icon:{path:google.maps.SymbolPath.CIRCLE,scale:15,fillColor:'#d9232d',fillOpacity:1,strokeColor:'#fff',strokeWeight:2}});
+      this.lko.addListener('dragend',()=>{const p=this.lko.getPosition();setLko(p.lat(),p.lng())});
+    }else this.lko.setPosition({lat,lng});
+  },
+  getView(){const c=this.map.getCenter();return {lat:c.lat(),lng:c.lng(),z:this.map.getZoom()}},
+  flyTo(lat,lng,z){this.map.setCenter({lat,lng});this.map.setZoom(z)},
+  fitBounds(b){this.map.fitBounds({north:b.n,south:b.s,east:b.e,west:b.w},12)}
+};
+function loadGoogle(key){
+  return new Promise((res,rej)=>{
+    if(window.google&&window.google.maps){res();return}
+    window.gm_authFailure=()=>mapMsg('Google lehnt den Schlüssel ab. Schlüssel, aktivierte „Maps JavaScript API“ und Abrechnung prüfen.');
+    window.__gmReady=()=>res();
+    const s=document.createElement('script');
+    s.src='https://maps.googleapis.com/maps/api/js?key='+encodeURIComponent(key)+'&callback=__gmReady';
+    s.onerror=()=>rej(new Error('Skript'));document.head.appendChild(s);
+  });
+}
+async function switchSource(kind){
+  if(kind==='google'){
+    if(!S.key){mapMsg('Bitte zuerst den Google-Schlüssel eintragen und übernehmen.');$('#keyRow').hidden=false;$('#src').value=S.src;return}
+    try{await loadGoogle(S.key)}catch(_){mapMsg('Google Maps konnte nicht geladen werden. Internetverbindung prüfen.');$('#src').value=S.src;return}
+  }
+  const view=A?A.getView():{lat:51.1657,lng:10.4515,z:6};
+  if(A)A.destroy();
+  $('#map').innerHTML='';$('#map').className='';
+  A=kind==='google'?GM:LF;S.src=kind;A.init($('#map'),view);
+  $('#tag').textContent=kind==='google'?'Google Maps':'OpenStreetMap';
+  if(S.hasLko)A.setLko(S.lat,S.lng);
+  pushLayers();
+}
+
+/* ---------- Bedienung ---------- */
+function setInfo(t){$('#info').textContent=t}
+function mapMsg(t){$('#mapMsg').textContent=t}
+function setLko(lat,lng,fly){
+  S.hasLko=true;S.lat=lat;S.lng=lng;S.mode=null;syncModes();
+  if(A){A.setLko(lat,lng);if(fly)A.flyTo(lat,lng,15)}
+  const c=G&&M&&M.loaded?toCell(lat,lng):null;
+  if(c&&c.x>0&&c.y>0&&c.x<M.w&&c.y<M.h&&Math.hypot(c.x-M.w/2,c.y-M.h/2)*CELL<S.R*0.5){
+    S.lkoX=c.x;S.lkoY=c.y;recompute();
+  }else loadTerrain(lat,lng);
+}
+function handleClick(lat,lng){
+  if(!S.hasLko||S.mode==='lko'){setLko(lat,lng,false);return}
+  if(!G||!M||!R){return}
+  const c=toCell(lat,lng),cx=Math.floor(c.x),cy=Math.floor(c.y);
+  if(cx<0||cy<0||cx>=M.w||cy>=M.h){setInfo('Außerhalb des geladenen Geländes.');return}
+  const i=cy*M.w+cx,parts=[TNAME[M.codes[i]]];
+  if(R.fac[i]<=0)parts.push('nicht begehbar');
+  else{
+    parts.push(isFinite(R.tA[i])?'Gehzeit ab LKO '+dur(R.tA[i]):'nicht erreichbar');
+    if(R.zoneOf[i])parts.push('Zone '+R.zoneOf[i]+', Trupp '+(R.sectorOf[i]+1));
+    else if(R.ext[i])parts.push('nur per ÖPNV erreichbar ('+dur(R.tB[i])+')');
+    else parts.push('außerhalb des Suchbereichs');
+  }
+  setInfo(parts.join(' · '));
+}
+async function geocode(q){
+  try{
+    const r=await fetch('https://photon.komoot.io/api/?limit=1&lang=de&q='+encodeURIComponent(q));
+    if(r.ok){
+      const j=await r.json(),f=j.features&&j.features[0];
+      if(f){const p=f.properties||{};return {lat:f.geometry.coordinates[1],lng:f.geometry.coordinates[0],name:[p.name,p.street,p.city].filter(Boolean).join(', ')||q}}
+      return null;
+    }
+  }catch(_){}
+  const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&accept-language=de&q='+encodeURIComponent(q));
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const j=await r.json();return j[0]?{lat:+j[0].lat,lng:+j[0].lon,name:j[0].display_name}:null;
+}
+async function doSearch(){
+  const q=$('#q').value.trim();if(!q)return;
+  mapMsg('Suche …');
+  try{
+    const r=await geocode(q);
+    if(!r){mapMsg('Nichts gefunden. Anderen Suchbegriff versuchen.');return}
+    mapMsg('Gefunden: '+r.name);setLko(r.lat,r.lng,true);
+  }catch(e){mapMsg('Die Suche war nicht möglich ('+(e&&e.message?e.message:'Fehler')+'). Karte stattdessen antippen.')}
+}
+$('#bSearch').onclick=doSearch;
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch()});
+$('#bLko').onclick=()=>{S.mode=S.mode==='lko'?null:'lko';syncModes()};
+$('#bGeo').onclick=()=>{
+  if(!navigator.geolocation){mapMsg('Standort wird von diesem Browser nicht angeboten.');return}
+  navigator.geolocation.getCurrentPosition(p=>{if(A)A.flyTo(p.coords.latitude,p.coords.longitude,15);mapMsg('Karte auf den eigenen Standort gesetzt.')},
+    ()=>mapMsg('Standort nicht verfügbar. Berechtigung im Browser prüfen.'),{enableHighAccuracy:true,timeout:10000});
+};
+$('#bReload').onclick=()=>{if(S.hasLko)loadTerrain(S.lat,S.lng);else mapMsg('Zuerst den letzten bekannten Ort setzen.')};
+$('#style').addEventListener('change',e=>{if(A===LF)LF.useTiles(e.target.value)});
+$('#R').addEventListener('change',e=>{S.R=+e.target.value;if(S.hasLko)loadTerrain(S.lat,S.lng)});
+$('#src').addEventListener('change',e=>{
+  $('#keyRow').hidden=e.target.value!=='google';
+  switchSource(e.target.value);
+});
+$('#bKey').onclick=()=>{
+  S.key=$('#gkey').value.trim();try{localStorage.setItem('absuche_gkey',S.key)}catch(_){}
+  mapMsg(S.key?'Schlüssel übernommen. Kartenquelle Google Maps wählen.':'Schlüssel entfernt.');
+  if(S.key&&$('#src').value==='google')switchSource('google');
+};
+function syncModes(){
+  $('#bLko').classList.toggle('on',S.mode==='lko');
+  if(S.mode==='lko')setInfo('Karte antippen, um den letzten bekannten Ort zu setzen.');
+}
+
+/* ---------- Oberfläche ---------- */
+function outs(){
+  const set=(k,t)=>{const o=$('#o-'+k);if(o)o.textContent=t};
+  set('speed',nf(S.speed,1)+' km/h');set('minutes',dur(S.minutes));set('move',S.move+' %');
+  set('K',S.K+' Zonen');set('N',S.N+(S.N===1?' Trupp':' Trupps'));set('width',S.width+' m');
+  set('vs',nf(S.vs,1)+' km/h');set('objMin',S.objMin+' min');
+}
+function syncInputs(){
+  document.querySelectorAll('[data-k]').forEach(el=>{const v=S[el.dataset.k];if(el.type==='checkbox')el.checked=!!v;else el.value=v});
+  $('#profile').value=S.profile;$('#gkey').value=S.key;outs();
+}
+function buildProfileSelect(){
+  $('#profile').innerHTML=Object.keys(PROFILES).map(k=>'<option value="'+k+'">'+PROFILES[k].n+'</option>').join('');
+}
+$('#profile').addEventListener('change',e=>{S.profile=e.target.value;S.speed=PROFILES[S.profile].v;syncInputs();recompute()});
+document.querySelectorAll('[data-k]').forEach(el=>{
+  el.addEventListener('input',()=>{
+    const k=el.dataset.k;S[k]=el.type==='checkbox'?el.checked:parseFloat(el.value);
+    if(k==='K'&&S.sel>S.K)S.sel=0;
+    outs();recompute();
+  });
+});
+function renderLineCfg(){
+  if(!M||!M.lines.length){$('#lineCfg').innerHTML='<p class="note" style="margin:6px 0 0">Linien erscheinen nach dem Laden des Geländes.</p>';return}
+  $('#lineCfg').innerHTML=M.lines.map((L,i)=>
+    '<div class="linecfg"><label class="check"><input type="checkbox" data-line="'+i+'" '+(L.on?'checked':'')+'> '+L.name+' ('+L.stops.length+' Halte)</label>'+
+    '<input type="number" aria-label="Takt in Minuten für '+L.name+'" data-iv="'+i+'" min="3" max="240" step="1" value="'+L.interval+'" inputmode="numeric"></div>'
+  ).join('')+'<p class="note" style="margin:6px 0 0">Zahl rechts = Takt in Minuten (Standardwert, bitte mit dem Fahrplan abgleichen).</p>';
+  document.querySelectorAll('[data-line]').forEach(el=>el.addEventListener('change',()=>{M.lines[+el.dataset.line].on=el.checked;recompute()}));
+  document.querySelectorAll('[data-iv]').forEach(el=>el.addEventListener('input',()=>{const v=parseFloat(el.value);if(v>0){M.lines[+el.dataset.iv].interval=v;recompute()}}));
+}
+function renderChips(){
+  const el=$('#chips');
+  if(!R){el.innerHTML='';return}
+  let h='<button class="chip" data-sel="0" aria-pressed="'+(S.sel===0)+'">Alle Zonen</button>';
+  R.zones.forEach(z=>{h+='<button class="chip" data-sel="'+z.z+'" aria-pressed="'+(S.sel===z.z)+'"><i style="background:'+ZC[z.z-1]+'"></i>Zone '+z.z+'</button>'});
+  h+='<button class="chip" data-lay="sectors" aria-pressed="'+S.layers.sectors+'">Sektoren</button>';
+  h+='<button class="chip" data-lay="oepnv" aria-pressed="'+S.layers.oepnv+'">ÖPNV-Bereich</button>';
+  h+='<button class="chip" data-fit="1" aria-pressed="false">Zum Suchbereich</button>';
+  el.innerHTML=h;
+  el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{S.sel=+b.dataset.sel;renderChips();renderTrupps();drawOverlay();pushLayers()});
+  el.querySelectorAll('[data-lay]').forEach(b=>b.onclick=()=>{S.layers[b.dataset.lay]=!S.layers[b.dataset.lay];renderChips();drawOverlay();pushLayers()});
+  el.querySelectorAll('[data-fit]').forEach(b=>b.onclick=fitZones);
+}
+function renderSummary(){
+  if(!R){
+    $('#summary').innerHTML='<h2>Lage</h2><p class="note" style="margin:0">'+(S.hasLko?'Gelände wird geladen …':'Noch kein letzter bekannter Ort. Oben einen Ort suchen oder die Karte antippen.')+'</p>';
+    return;
+  }
+  const T=R.T;
+  let h='<div class="tiles">'+
+   '<div class="tile"><div class="l">Gehzeit-Budget</div><div class="v">'+nf(T)+' min</div><div class="s">'+nf(S.speed*T/60,1)+' km Weg auf Straße</div></div>'+
+   '<div class="tile"><div class="l">Größte Entfernung</div><div class="v">'+nf(R.maxD/1000,1)+' km</div><div class="s">Luftlinie ab LKO</div></div>'+
+   '<div class="tile"><div class="l">Suchfläche</div><div class="v">'+nf(R.totHa)+' ha</div><div class="s">'+(R.extHa>0?'+ '+nf(R.extHa)+' ha per ÖPNV':'ohne ÖPNV-Bereich')+'</div></div>'+
+   '<div class="tile"><div class="l">Dauer Absuche</div><div class="v">'+dur(R.total)+'</div><div class="s">mit '+S.N+(S.N===1?' Trupp':' Trupps')+'</div></div>'+
+   '<div class="tile"><div class="l">Objekte</div><div class="v">'+R.totObj+'</div><div class="s">Schuppen, Garagen, Ruinen</div></div></div>';
+  if(R.growHa>0.5)h+='<p class="note">Bis zum Ende der Absuche (+'+dur(R.total)+') wächst der mögliche Bereich um '+nf(R.growHa)+' ha (+'+nf(R.growPct)+' %). Dann neu planen.</p>';
+  if(R.edge)h+='<p class="warn">Der Suchbereich reicht bis an den Rand des geladenen Geländes. Größeren Radius wählen.</p>';
+  if(!M.loaded)h+='<p class="warn">Es liegen keine Geländedaten vor. Die Berechnung nimmt überall gleich gutes Gelände an.</p>';
+  if(R.src<0)h+='<p class="warn">Am letzten Ort ist kein begehbares Gelände. Ort neu setzen.</p>';
+  if(!R.zones.length&&R.src>=0)h+='<p class="warn">Keine begehbaren Flächen im Zeitbudget.</p>';
+  $('#summary').innerHTML=h;
+}
+function renderPlan(){
+  if(!R){$('#plan').hidden=true;return}$('#plan').hidden=false;
+  let h='<h2>Absuche von innen nach außen</h2><div class="tw"><table><thead><tr><th>Zone</th><th>Gehzeit ab LKO</th><th>Fläche</th><th>Objekte</th><th>Dauer</th><th>Fertig nach</th></tr></thead><tbody>';
+  R.zones.forEach(z=>{
+    h+='<tr><td><i class="dot" style="background:'+ZC[z.z-1]+'"></i>Zone '+z.z+'</td><td>'+nf(z.t0)+' bis '+nf(z.t1)+' min</td><td>'+nf(z.ha)+' ha</td><td>'+z.objs+'</td><td>'+dur(z.dur)+'</td><td>'+dur(z.end)+'</td></tr>';
+  });
+  h+='</tbody></table></div><p class="note">Alle '+S.N+(S.N===1?' Trupp sucht':' Trupps suchen')+' zuerst Zone 1, dann Zone 2 und so weiter. Zone wählen unter der Karte, um die Einteilung zu sehen.</p>';
+  $('#plan').innerHTML=h;
+}
+function renderTrupps(){
+  if(!R){$('#trupps').hidden=true;return}$('#trupps').hidden=false;
+  const z=R.zones.find(o=>o.z===(S.sel||1))||R.zones[0];
+  if(!z){$('#trupps').innerHTML='<h2>Einteilung der Trupps</h2><p class="note">Keine Zone vorhanden.</p>';return}
+  let h='<h2>Einteilung Zone '+z.z+'</h2><p class="note" style="margin:0 0 8px">Start nach '+dur(z.start)+', Ende nach '+dur(z.end)+'</p><div class="tw"><table><thead><tr><th>Trupp</th><th>Fläche</th><th>Objekte</th><th>Dauer</th></tr></thead><tbody>';
+  z.sec.forEach((s,i)=>{
+    h+='<tr><td><i class="dot" style="background:'+ZC[z.z-1]+'"></i>Trupp '+(i+1)+'</td><td>'+nf(s.ha,1)+' ha</td><td>'+s.objs+'</td><td>'+(s.cells+s.objs?dur(Math.max(1,s.min)):'–')+'</td></tr>';
+  });
+  h+='</tbody></table></div><div class="btns" style="margin-top:12px"><button class="btn main" id="bCopy">Plan kopieren</button></div><div id="copyOut" hidden style="margin-top:10px"><p class="note" style="margin:0 0 6px">Kopieren war nicht möglich. Text markieren und kopieren:</p><textarea id="copyTxt" readonly></textarea></div>';
+  $('#trupps').innerHTML=h;
+  $('#bCopy').onclick=copyPlan;
+}
+function planText(){
+  const lines=['Absuche – Plan','Person: '+PROFILES[S.profile].n+', '+nf(S.speed,1)+' km/h','Zeit seit letztem Kontakt: '+dur(S.minutes)+', Gehzeit-Budget '+nf(R.T)+' min','Trupps: '+S.N+', Suchbreite '+S.width+' m, '+nf(S.vs,1)+' km/h','LKO: '+nf(S.lat,5)+', '+nf(S.lng,5),''];
+  R.zones.forEach(z=>{
+    lines.push('Zone '+z.z+' ('+nf(z.t0)+' bis '+nf(z.t1)+' min Gehzeit): '+nf(z.ha)+' ha, '+z.objs+' Objekte, '+dur(z.dur)+', fertig nach '+dur(z.end));
+    z.sec.forEach((s,i)=>{if(s.cells+s.objs)lines.push('  Trupp '+(i+1)+': '+nf(s.ha,1)+' ha, '+s.objs+' Objekte, '+dur(Math.max(1,s.min)))});
+  });
+  const st=R.stops.filter(o=>o.st!=='none');
+  if(st.length){lines.push('','ÖPNV-Prüfpunkte:');st.forEach(o=>lines.push('  '+o.s.n+' ('+o.L.name+'): '+(o.st==='walk'?'zu Fuß in ':'per ÖPNV in ')+dur(o.tm)))}
+  return lines.join('\n');
+}
+function copyPlan(){
+  const txt=planText();
+  const fallback=()=>{$('#copyOut').hidden=false;const t=$('#copyTxt');t.value=txt;t.focus();t.select()};
+  try{navigator.clipboard.writeText(txt).then(()=>{$('#bCopy').textContent='Kopiert'},fallback)}catch(_){fallback()}
+}
+function renderOepnv(){
+  if(!R){$('#oepnv').hidden=true;return}$('#oepnv').hidden=false;
+  let h='<h2>Öffentlicher Nahverkehr</h2>';
+  if(!S.transit){h+='<p class="note" style="margin:0">Ausgeschaltet. Unter Eingaben einschalten, wenn Bus oder Bahn fahren.</p>';$('#oepnv').innerHTML=h;return}
+  const all=R.stops;
+  if(!all.length){h+='<p class="note" style="margin:0">Keine Haltestellen im geladenen Gelände gefunden.</p>';$('#oepnv').innerHTML=h;return}
+  const hit=all.filter(o=>o.st!=='none').sort((a,b)=>a.tm-b.tm);
+  if(!hit.length)h+='<p class="note" style="margin:0">Keine Haltestelle im Zeitbudget erreichbar ('+all.length+' geprüft).</p>';
+  else{
+    h+='<ul class="l">'+hit.slice(0,30).map(o=>'<li><b>'+o.s.n+'</b> ('+o.L.name+'): '+(o.st==='walk'?'zu Fuß in '+dur(o.tm):'nur per Fahrt, frühestens nach '+dur(o.tm))+'</li>').join('')+'</ul>';
+    h+='<p class="note">Violette Fläche auf der Karte: Bereich, den die Person nur mit Fahrt erreichen konnte. Dort wird nicht abgesucht. Verkehrsbetrieb informieren, Haltestellen kontrollieren, Aufnahmen und Fahrpersonal prüfen.</p>';
+  }
+  $('#oepnv').innerHTML=h;
+}
+function renderPanels(){renderChips();renderSummary();renderPlan();renderTrupps();renderOepnv()}
+let pend=false;
+function recompute(){
+  if(pend)return;pend=true;
+  requestAnimationFrame(()=>{
+    pend=false;if(!M||!S.hasLko)return;
+    compute();if(S.sel>R.zones.length)S.sel=0;drawOverlay();renderPanels();pushLayers();
+    if(want){want=false;fitZones()}
+  });
+}
+
+/* ---------- Start ---------- */
+buildProfileSelect();syncInputs();renderLineCfg();renderPanels();
+if(typeof L==='undefined'){
+  mapMsg('Die Kartenbibliothek konnte nicht geladen werden. Internetverbindung prüfen und Seite neu laden.');
+}else{
+  switchSource('osm');
+}
+})();
+</script>
+</body>
+</html>
