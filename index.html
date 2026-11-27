@@ -343,17 +343,23 @@ function buildTerrain(j){
   });
   return {w:n,h:n,cellM:CELL,codes,objs,lines,hosp,loaded:true};
 }
-function overpassQuery(){
+function terrainQuery(){
   const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
   const bb='('+b.lat.toFixed(5)+','+a.lng.toFixed(5)+','+a.lat.toFixed(5)+','+b.lng.toFixed(5)+')';
   return '[out:json][timeout:60];'+
    '(way["highway"]["highway"!~"^(motorway|motorway_link|construction|proposed|raceway|bus_guideway)$"]["tunnel"!="yes"]'+bb+';'+
    'way["natural"~"^(water|wood|wetland|scrub)$"]'+bb+';way["landuse"~"^(forest|reservoir|basin)$"]'+bb+';way["waterway"~"^(river|canal)$"]'+bb+';);out geom;'+
    '(relation["natural"="water"]'+bb+';relation["landuse"="forest"]'+bb+';relation["natural"="wood"]'+bb+';);out geom;'+
-   '(way["building"~"^(shed|garage|garages|barn|hut|cabin|farm_auxiliary|ruins|greenhouse|stable|kiosk|carport|service)$"]'+bb+';way["building"]["abandoned"="yes"]'+bb+';way["abandoned:building"]'+bb+';);out center;'+
+   '(way["building"~"^(shed|garage|garages|barn|hut|cabin|farm_auxiliary|ruins|greenhouse|stable|kiosk|carport|service)$"]'+bb+';way["building"]["abandoned"="yes"]'+bb+';way["abandoned:building"]'+bb+';);out center;';
+}
+function stopsQuery(){
+  const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
+  const bb='('+b.lat.toFixed(5)+','+a.lng.toFixed(5)+','+a.lat.toFixed(5)+','+b.lng.toFixed(5)+')';
+  return '[out:json][timeout:60];'+
    'relation["route"~"^(bus|tram|train|subway|light_rail)$"]'+bb+'->.r;.r out body;'+
    '(node(r.r:"stop");node(r.r:"stop_entry_only");node(r.r:"stop_exit_only");node(r.r:"platform");node(r.r:"platform_entry_only");node(r.r:"platform_exit_only"););out;';
 }
+function overpassQuery(){return terrainQuery()}
 function hospQuery(){
   const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
   const bb='('+b.lat.toFixed(5)+','+a.lng.toFixed(5)+','+a.lat.toFixed(5)+','+b.lng.toFixed(5)+')';
@@ -388,18 +394,15 @@ async function loadTerrain(lat,lon){
   G=mkGeo(lat,lon,S.R);M=emptyGrid();R=null;
   S.lkoX=M.w/2;S.lkoY=M.h/2;S.sel=0;
   mapMsg('Gelände und Haltestellen werden geladen …');renderPanels();
-  try{
-    const j=await overpass(overpassQuery());
-    if(my!==token)return;
-    M=buildTerrain(j);
-    try{const hj=await overpass(hospQuery());if(my===token)M.hosp=parseHosp(hj,M.w)}catch(_){M.hosp=[]}
-    if(my!==token)return;
-    mapMsg('Gelände geladen: '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte, '+(M.hosp?M.hosp.length:0)+' Krankenhäuser. Daten © OpenStreetMap-Mitwirkende.');
-  }catch(e){
-    if(my!==token)return;
-    M=emptyGrid();
-    mapMsg('Gelände konnte nicht geladen werden ('+(e&&e.message?e.message:'Fehler')+'). Die Berechnung nutzt gleichmäßiges Gelände ohne Haltestellen. „Gelände neu laden“ versucht es erneut.');
-  }
+  const msg=[],els=[];let tOk=false;
+  const em=e=>(e&&e.message?e.message:'Fehler');
+  try{const j=await overpass(terrainQuery());if(my!==token)return;els.push(...j.elements);tOk=true}catch(e){msg.push('Gelände: '+em(e))}
+  try{const j=await overpass(stopsQuery());if(my!==token)return;els.push(...j.elements)}catch(e){msg.push('Haltestellen: '+em(e))}
+  if(my!==token)return;
+  M=buildTerrain({elements:els});
+  try{const hj=await overpass(hospQuery());if(my!==token)return;M.hosp=parseHosp(hj,M.w)}catch(e){M.hosp=[];msg.push('Krankenhäuser: '+em(e))}
+  if(my!==token)return;
+  mapMsg((tOk?'Gelände geladen':'Gelände nicht geladen (gleichmäßig angenommen)')+': '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte, '+M.hosp.length+' Krankenhäuser.'+(msg.length?' Fehler bei: '+msg.join('; ')+'. „Gelände neu laden“ versucht es erneut.':' Daten © OpenStreetMap-Mitwirkende.'));
   want=true;renderLineCfg();recompute();
 }
 
