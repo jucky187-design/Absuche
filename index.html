@@ -137,7 +137,7 @@ textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:
         </div>
         <div class="row">
           <label for="style">Kartenstil (wechselt automatisch, wenn einer nicht lädt)</label>
-          <select id="style"><option value="carto">Straßenkarte</option><option value="esri">Satellit</option><option value="osm">OpenStreetMap</option><option value="topo">Topografie</option></select>
+          <select id="style"><option value="topo" selected>Topografie</option><option value="osm">Straßenkarte</option><option value="esri">Satellit</option></select>
         </div>
         <div class="row" id="keyRow" hidden>
           <label for="gkey">Google-API-Schlüssel (Maps JavaScript API, Abrechnung aktiv)</label>
@@ -153,6 +153,11 @@ textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:
       <details class="card" open>
         <summary>Eingaben</summary>
         <div class="row">
+          <label for="tq">Zieladresse (Entfernung und Zeit ab letztem Ort)</label>
+          <div class="inline"><input type="text" id="tq" placeholder="z. B. Hauptbahnhof, Musterstadt" autocomplete="off"><button class="btn main" id="bTgt">Berechnen</button></div>
+          <span class="note" id="tMsg" style="margin:0"></span>
+        </div>
+        <div class="row">
           <label for="profile">Beweglichkeit der vermissten Person</label>
           <select id="profile"></select>
         </div>
@@ -161,42 +166,24 @@ textarea{width:100%;min-height:150px;border:1px solid var(--line);border-radius:
           <div class="rng"><input type="range" id="speed" data-k="speed" min="0.5" max="6" step="0.1"><output id="o-speed"></output></div>
         </div>
         <div class="row">
-          <label for="minutes">Zeit seit letztem Kontakt</label>
-          <div class="rng"><input type="range" id="minutes" data-k="minutes" min="10" max="480" step="5"><output id="o-minutes"></output></div>
+          <label for="tSeen">Zuletzt gesehen um (Uhrzeit)</label>
+          <input type="time" id="tSeen" style="width:100%;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:15px var(--sans);padding:0 10px">
         </div>
         <div class="row">
-          <label for="move">Anteil reine Gehzeit (Pausen, Orientierungslosigkeit)</label>
-          <div class="rng"><input type="range" id="move" data-k="move" min="30" max="100" step="5"><output id="o-move"></output></div>
-        </div>
-        <div class="row">
-          <label for="K">Zonen von innen nach außen</label>
-          <div class="rng"><input type="range" id="K" data-k="K" min="2" max="6" step="1"><output id="o-K"></output></div>
-        </div>
-        <div class="row">
-          <label for="N">Verfügbare Trupps</label>
-          <div class="rng"><input type="range" id="N" data-k="N" min="1" max="12" step="1"><output id="o-N"></output></div>
-        </div>
-        <div class="row">
-          <label for="width">Suchbreite je Trupp</label>
-          <div class="rng"><input type="range" id="width" data-k="width" min="10" max="80" step="5"><output id="o-width"></output></div>
-        </div>
-        <div class="row">
-          <label for="vs">Suchgeschwindigkeit</label>
-          <div class="rng"><input type="range" id="vs" data-k="vs" min="0.5" max="4" step="0.1"><output id="o-vs"></output></div>
-        </div>
-        <div class="row">
-          <label for="objMin">Zeit je Objekt (Schuppen, Garage, Ruine)</label>
-          <div class="rng"><input type="range" id="objMin" data-k="objMin" min="2" max="30" step="1"><output id="o-objMin"></output></div>
+          <label for="tNow">Jetzt (Uhrzeit)</label>
+          <div class="btns"><input type="time" id="tNow" style="flex:1;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font:15px var(--sans);padding:0 10px"><button type="button" class="btn" id="bNow">Jetzt</button></div>
+          <span class="note" style="margin:0">Aus beiden Uhrzeiten wird „Zeit seit letztem Kontakt“ berechnet (10 min bis 8 h).</span>
         </div>
         <div class="row">
           <label class="check"><input type="checkbox" id="transit" data-k="transit"> Öffentlicher Nahverkehr fährt und kann genutzt worden sein</label>
-          <div id="lineCfg"></div>
+          <div id="lineCfg" hidden></div>
         </div>
       </details>
 
+      <div class="card" id="target" hidden></div>
       <div class="card" id="plan"></div>
-      <div class="card" id="trupps"></div>
       <div class="card" id="oepnv"></div>
+      <div class="card" id="hosp"></div>
 
       <details class="card">
         <summary>Annahmen und Grenzen</summary>
@@ -223,7 +210,7 @@ const $=s=>document.querySelector(s);
 const nf=(x,d=0)=>x.toLocaleString('de-DE',{minimumFractionDigits:d,maximumFractionDigits:d});
 const dur=m=>{m=Math.round(m);return m>=60?Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')+' min':m+' min'};
 const CELL=25;   // Meter je Rasterzelle
-const OP=4;      // Pixel je Zelle im Overlay
+const OP=8;      // Pixel je Zelle im Overlay
 const ZC=['#c92a2a','#e8590c','#f08c00','#74a52a','#1f9d6b','#1c7ed6'];
 const TNAME=['Feld','Straße oder Weg','Wald oder Gebüsch','Wasser','Gebäude','Gelände (unbekannt)'];
 const SF=[1,1,0.5,0,0,1];
@@ -242,7 +229,7 @@ const LINEDEF={
   train:{label:'Bahn',interval:60,speed:55,detour:1.05,ch:'Z'}
 };
 const S={profile:'aelter',speed:2.8,minutes:35,move:60,K:4,N:8,width:40,vs:2.0,objMin:8,transit:true,R:2000,
-  lkoX:0,lkoY:0,sel:0,layers:{zones:true,sectors:true,oepnv:true},mode:null,src:'osm',key:'',hasLko:false,lat:null,lng:null};
+  lkoX:0,lkoY:0,sel:0,layers:{zones:true,sectors:true,oepnv:true,stops:true},mode:null,src:'osm',key:'',hasLko:false,lat:null,lng:null,tgt:null};
 let G=null,M=null,R=null,A=null,want=false,token=0;
 try{S.key=localStorage.getItem('absuche_gkey')||''}catch(_){}
 
@@ -253,7 +240,7 @@ const toLL=(cx,cy)=>({lat:G.lat0+(G.R-cy*CELL)/G.ky,lng:G.lon0+(cx*CELL-G.R)/G.k
 function gridBounds(){const a=toLL(0,0),b=toLL(M.w,M.h);return {n:a.lat,w:a.lng,s:b.lat,e:b.lng}}
 
 /* ---------- Gelände aus OpenStreetMap ---------- */
-function emptyGrid(){const n=Math.ceil(2*S.R/CELL);return {w:n,h:n,cellM:CELL,codes:new Uint8Array(n*n).fill(5),objs:[],lines:[],loaded:false}}
+function emptyGrid(){const n=Math.ceil(2*S.R/CELL);return {w:n,h:n,cellM:CELL,codes:new Uint8Array(n*n).fill(5),objs:[],lines:[],hosp:[],loaded:false}}
 function joinRings(segs){
   const rings=[],used=new Array(segs.length).fill(false);
   const eq=(a,b)=>Math.abs(a.lat-b.lat)<1e-7&&Math.abs(a.lon-b.lon)<1e-7;
@@ -322,9 +309,18 @@ function buildTerrain(j){
     polyline(e.geometry.map(pt),1.5,1);
   });
   const objs=[];
-  els.forEach(e=>{if(e.type==='way'&&e.center&&e.tags){const c=pt(e.center);if(c.x>=0&&c.y>=0&&c.x<n&&c.y<n)objs.push({x:c.x,y:c.y})}});
+  els.forEach(e=>{if(e.type==='way'&&e.center&&e.tags&&e.tags.amenity!=='hospital'){const c=pt(e.center);if(c.x>=0&&c.y>=0&&c.x<n&&c.y<n)objs.push({x:c.x,y:c.y})}});
+  const hosp=[];
+  els.forEach(e=>{
+    const t=e.tags;if(!t||!(t.amenity==='hospital'||t.healthcare==='hospital')||t.emergency==='no')return;
+    const g=e.center||(e.type==='node'?e:null);if(!g)return;
+    const c=pt(g);if(c.x<0||c.y<0||c.x>=n||c.y>=n)return;
+    const k=(t.name||'Krankenhaus')+'|'+Math.round(c.x/6)+'|'+Math.round(c.y/6);
+    if(hosp.some(h=>h.k===k))return;
+    hosp.push({k,n:t.name||'Krankenhaus (ohne Namen)',x:c.x,y:c.y,em:t.emergency==='yes'||t['healthcare:speciality']==='emergency'?'yes':'?',ph:t.phone||t['contact:phone']||''});
+  });
   // Linien
-  const nodes=new Map();els.forEach(e=>{if(e.type==='node')nodes.set(e.id,e)});
+  const nodes=new Map();new Map();els.forEach(e=>{if(e.type==='node')nodes.set(e.id,e)});
   const groups=new Map();
   els.filter(e=>e.type==='relation'&&e.tags&&e.tags.route&&LINEDEF[e.tags.route]).forEach(r=>{
     const mem=r.members||[];
@@ -345,7 +341,7 @@ function buildTerrain(j){
     const d=LINEDEF[g.typ],nm=g.tags.ref?d.label+' '+g.tags.ref:(g.tags.name||d.label);
     return {id:'l'+i,name:nm,type:g.typ,ch:d.ch,on:true,interval:d.interval,speed:d.speed,detour:d.detour,stops:g.stops};
   });
-  return {w:n,h:n,cellM:CELL,codes,objs,lines,loaded:true};
+  return {w:n,h:n,cellM:CELL,codes,objs,lines,hosp,loaded:true};
 }
 function overpassQuery(){
   const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
@@ -357,6 +353,23 @@ function overpassQuery(){
    '(way["building"~"^(shed|garage|garages|barn|hut|cabin|farm_auxiliary|ruins|greenhouse|stable|kiosk|carport|service)$"]'+bb+';way["building"]["abandoned"="yes"]'+bb+';way["abandoned:building"]'+bb+';);out center;'+
    'relation["route"~"^(bus|tram|train|subway|light_rail)$"]'+bb+'->.r;.r out body;'+
    '(node(r.r:"stop");node(r.r:"stop_entry_only");node(r.r:"stop_exit_only");node(r.r:"platform");node(r.r:"platform_entry_only");node(r.r:"platform_exit_only"););out;';
+}
+function hospQuery(){
+  const a=toLL(0,0),b=toLL(Math.ceil(2*S.R/CELL),Math.ceil(2*S.R/CELL));
+  const bb='('+b.lat.toFixed(5)+','+a.lng.toFixed(5)+','+a.lat.toFixed(5)+','+b.lng.toFixed(5)+')';
+  return '[out:json][timeout:40];(nwr["amenity"="hospital"]'+bb+';nwr["healthcare"="hospital"]'+bb+';);out body center;';
+}
+function parseHosp(j,n){
+  const hosp=[];
+  (j.elements||[]).forEach(e=>{
+    const t=e.tags;if(!t||t.emergency==='no')return;
+    const g=e.center||(e.type==='node'?e:null);if(!g)return;
+    const c=toCell(g.lat,g.lon);if(c.x<0||c.y<0||c.x>=n||c.y>=n)return;
+    const k=(t.name||'Krankenhaus')+'|'+Math.round(c.x/6)+'|'+Math.round(c.y/6);
+    if(hosp.some(h=>h.k===k))return;
+    hosp.push({k,n:t.name||'Krankenhaus (ohne Namen)',x:c.x,y:c.y,em:t.emergency==='yes'||t['healthcare:speciality']==='emergency'?'yes':'?',ph:t.phone||t['contact:phone']||''});
+  });
+  return hosp;
 }
 async function overpass(q){
   const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let err=null;
@@ -379,7 +392,9 @@ async function loadTerrain(lat,lon){
     const j=await overpass(overpassQuery());
     if(my!==token)return;
     M=buildTerrain(j);
-    mapMsg('Gelände geladen: '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte. Daten © OpenStreetMap-Mitwirkende.');
+    try{const hj=await overpass(hospQuery());if(my===token)M.hosp=parseHosp(hj,M.w)}catch(_){M.hosp=[]}
+    if(my!==token)return;
+    mapMsg('Gelände geladen: '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte, '+(M.hosp?M.hosp.length:0)+' Krankenhäuser. Daten © OpenStreetMap-Mitwirkende.');
   }catch(e){
     if(my!==token)return;
     M=emptyGrid();
@@ -524,7 +539,12 @@ function compute(){
     if(a<=T){st='walk';tm=a}else if(b<=T&&S.transit&&L.on){st='ride';tm=b}
     stops.push({L,s,idx,st,tm});
   }));
-  R={fac,tA,tB,zoneOf,sectorOf,ext,zones,labels,oz,os,T,Zt,src,totHa,totObj,total:cum,maxD,edge,
+  const hosp=(M.hosp||[]).map(h=>{
+    let z=0,bd=1e9;const hx=Math.round(h.x),hy=Math.round(h.y),W=12;
+    for(let dy=-W;dy<=W;dy++)for(let dx=-W;dx<=W;dx++){const x=hx+dx,y=hy+dy;if(x<0||y<0||x>=M.w||y>=M.h)continue;const q=zoneOf[y*M.w+x],dd=dx*dx+dy*dy;if(q>0&&dd<bd){bd=dd;z=q}}
+    return {h,z,d:Math.hypot(h.x-S.lkoX,h.y-S.lkoY)*cellM};
+  }).filter(o=>o.z>0).sort((a,b)=>a.d-b.d);
+  R={hosp,fac,tA,tB,zoneOf,sectorOf,ext,zones,labels,oz,os,T,Zt,src,totHa,totObj,total:cum,maxD,edge,
      extHa:extCells*cellA/10000,growHa:(cells2-cells1)*cellA/10000,growPct:cells1?(cells2-cells1)/cells1*100:0,stops,rate};
 }
 
@@ -559,12 +579,18 @@ function drawOverlay(){
       g.globalAlpha=(sel&&sel!==z)?0.3:1;g.fillStyle='#fff';g.fillRect(o.x*P-3,o.y*P-3,6,6);g.fillStyle=ZC[z-1];g.fillRect(o.x*P-2,o.y*P-2,4,4)});
     g.globalAlpha=1;
   }
-  R.url=oc.toDataURL('image/png');
+  const sm=document.createElement('canvas');sm.width=oc.width;sm.height=oc.height;const sg=sm.getContext('2d');
+  sg.imageSmoothingEnabled=true;sg.imageSmoothingQuality='high';
+  if('filter' in sg){sg.filter='blur('+(P*0.55)+'px)';sg.drawImage(oc,0,0)}
+  else{const t=document.createElement('canvas');t.width=Math.ceil(oc.width/6);t.height=Math.ceil(oc.height/6);const tg=t.getContext('2d');tg.imageSmoothingQuality='high';tg.drawImage(oc,0,0,t.width,t.height);sg.drawImage(t,0,0,oc.width,oc.height)}
+  R.url=sm.toDataURL('image/png');
 }
 function markerList(){
   const list=[];
   if(!R)return list;
-  R.stops.forEach(o=>{const p=toLL(o.s.x,o.s.y);list.push({lat:p.lat,lng:p.lng,text:o.L.ch||'B',bg:o.st!=='none'?'#7048e8':'#6b7280'})});
+  if(S.tgt){list.push({lat:S.tgt.lat,lng:S.tgt.lng,text:'Ziel',bg:'#212529'})}
+  R.hosp.forEach(o=>{const p=toLL(o.h.x,o.h.y);list.push({lat:p.lat,lng:p.lng,text:'K',bg:'#0b7285'})});
+  if(S.layers.stops)R.stops.forEach(o=>{const p=toLL(o.s.x,o.s.y);list.push({lat:p.lat,lng:p.lng,text:o.L.ch||'B',bg:o.st!=='none'?'#7048e8':'#6b7280'})});
   if(S.layers.zones){
     if(S.sel===0)R.zones.forEach(z=>{if(z.lab){const p=toLL(z.lab.x,z.lab.y);list.push({lat:p.lat,lng:p.lng,text:'Z'+z.z,bg:ZC[z.z-1]})}});
     else if(S.layers.sectors)R.labels.forEach(l=>{if(l.z===S.sel){const p=toLL(l.x,l.y);list.push({lat:p.lat,lng:p.lng,text:'T'+(l.s+1),bg:ZC[l.z-1]})}});
@@ -586,15 +612,14 @@ function fitZones(){
 
 /* ---------- Kartenadapter ---------- */
 const PROV={
-  carto:{name:'Straßenkarte',url:'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',sub:'abcd',max:19,attr:'© OpenStreetMap-Mitwirkende © CARTO'},
   esri:{name:'Satellit',url:'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',sub:'abc',max:19,attr:'Esri, Maxar, Earthstar Geographics'},
-  osm:{name:'OpenStreetMap',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',sub:'abc',max:19,attr:'© OpenStreetMap-Mitwirkende'},
+  osm:{name:'Straßenkarte',url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',sub:'abc',max:19,attr:'© OpenStreetMap-Mitwirkende'},
   topo:{name:'Topografie',url:'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',sub:'abc',max:17,attr:'© OpenStreetMap-Mitwirkende, SRTM, © OpenTopoMap'}
 };
 const LF={
   init(div,v){
     this.map=L.map(div,{zoomControl:true,tap:false}).setView([v.lat,v.lng],v.z);
-    this.tl=null;this.tkey=null;this.useTiles($('#style').value||'carto');
+    this.tl=null;this.tkey=null;this.useTiles($('#style').value||'topo');
     this.grp=L.layerGroup().addTo(this.map);this.ov=null;this.lko=null;
     this.map.on('click',e=>handleClick(e.latlng.lat,e.latlng.lng));
     setTimeout(()=>this.map.invalidateSize(),250);
@@ -609,7 +634,7 @@ const LF={
     this.tl.addTo(this.map);
   },
   fallback(){
-    const order=['carto','esri','osm','topo'],nx=order[order.indexOf(this.tkey)+1];
+    const order=['topo','osm','esri'],nx=order[order.indexOf(this.tkey)+1];
     if(!nx){mapMsg('Es lassen sich keine Kartenkacheln laden. Ein Netzwerk, Browser oder Werbeblocker sperrt die Kartenserver. Datei über eine Webadresse öffnen oder die Sperre aufheben.');return}
     mapMsg('Kartenstil „'+PROV[this.tkey].name+'“ nicht erreichbar. Wechsel zu „'+PROV[nx].name+'“.');
     $('#style').value=nx;this.useTiles(nx);
@@ -781,6 +806,22 @@ document.querySelectorAll('[data-k]').forEach(el=>{
     outs();recompute();
   });
 });
+
+function hhmm(d){return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+function tmin(v){const m=/^(\d\d):(\d\d)$/.exec(v||'');return m?+m[1]*60+ +m[2]:null}
+function fromClock(){
+  const a=tmin($('#tSeen').value),b=tmin($('#tNow').value);if(a===null||b===null)return;
+  let d=b-a;if(d<0)d+=1440;d=Math.max(10,Math.min(480,Math.round(d/5)*5));
+  S.minutes=d;syncInputs();recompute();if(R)renderOepnv();
+}
+$('#tNow').value=hhmm(new Date());
+$('#tSeen').value=hhmm(new Date(Date.now()-S.minutes*60000));
+$('#tSeen').addEventListener('input',fromClock);$('#tNow').addEventListener('input',fromClock);
+$('#bNow').addEventListener('click',()=>{$('#tNow').value=hhmm(new Date());fromClock()});
+document.querySelectorAll('[data-k="minutes"]').forEach(el=>el.addEventListener('input',()=>{
+  const b=tmin($('#tNow').value);if(b===null)return;const x=((b-S.minutes)%1440+1440)%1440;
+  $('#tSeen').value=String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
+}));
 function renderLineCfg(){
   if(!M||!M.lines.length){$('#lineCfg').innerHTML='<p class="note" style="margin:6px 0 0">Linien erscheinen nach dem Laden des Geländes.</p>';return}
   $('#lineCfg').innerHTML=M.lines.map((L,i)=>
@@ -796,10 +837,10 @@ function renderChips(){
   let h='<button class="chip" data-sel="0" aria-pressed="'+(S.sel===0)+'">Alle Zonen</button>';
   R.zones.forEach(z=>{h+='<button class="chip" data-sel="'+z.z+'" aria-pressed="'+(S.sel===z.z)+'"><i style="background:'+ZC[z.z-1]+'"></i>Zone '+z.z+'</button>'});
   h+='<button class="chip" data-lay="sectors" aria-pressed="'+S.layers.sectors+'">Sektoren</button>';
-  h+='<button class="chip" data-lay="oepnv" aria-pressed="'+S.layers.oepnv+'">ÖPNV-Bereich</button>';
+  h+='<button class="chip" data-lay="stops" aria-pressed="'+S.layers.stops+'">ÖPNV-Haltestellen</button>';
   h+='<button class="chip" data-fit="1" aria-pressed="false">Zum Suchbereich</button>';
   el.innerHTML=h;
-  el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{S.sel=+b.dataset.sel;renderChips();renderTrupps();drawOverlay();pushLayers()});
+  el.querySelectorAll('[data-sel]').forEach(b=>b.onclick=()=>{S.sel=+b.dataset.sel;renderChips();drawOverlay();pushLayers()});
   el.querySelectorAll('[data-lay]').forEach(b=>b.onclick=()=>{S.layers[b.dataset.lay]=!S.layers[b.dataset.lay];renderChips();drawOverlay();pushLayers()});
   el.querySelectorAll('[data-fit]').forEach(b=>b.onclick=fitZones);
 }
@@ -810,12 +851,7 @@ function renderSummary(){
   }
   const T=R.T;
   let h='<div class="tiles">'+
-   '<div class="tile"><div class="l">Gehzeit-Budget</div><div class="v">'+nf(T)+' min</div><div class="s">'+nf(S.speed*T/60,1)+' km Weg auf Straße</div></div>'+
-   '<div class="tile"><div class="l">Größte Entfernung</div><div class="v">'+nf(R.maxD/1000,1)+' km</div><div class="s">Luftlinie ab LKO</div></div>'+
-   '<div class="tile"><div class="l">Suchfläche</div><div class="v">'+nf(R.totHa)+' ha</div><div class="s">'+(R.extHa>0?'+ '+nf(R.extHa)+' ha per ÖPNV':'ohne ÖPNV-Bereich')+'</div></div>'+
-   '<div class="tile"><div class="l">Dauer Absuche</div><div class="v">'+dur(R.total)+'</div><div class="s">mit '+S.N+(S.N===1?' Trupp':' Trupps')+'</div></div>'+
-   '<div class="tile"><div class="l">Objekte</div><div class="v">'+R.totObj+'</div><div class="s">Schuppen, Garagen, Ruinen</div></div></div>';
-  if(R.growHa>0.5)h+='<p class="note">Bis zum Ende der Absuche (+'+dur(R.total)+') wächst der mögliche Bereich um '+nf(R.growHa)+' ha (+'+nf(R.growPct)+' %). Dann neu planen.</p>';
+   '<div class="tile"><div class="l">Größte Entfernung</div><div class="v">'+nf(R.maxD/1000,1)+' km</div><div class="s">Luftlinie ab LKO</div></div></div>';
   if(R.edge)h+='<p class="warn">Der Suchbereich reicht bis an den Rand des geladenen Geländes. Größeren Radius wählen.</p>';
   if(!M.loaded)h+='<p class="warn">Es liegen keine Geländedaten vor. Die Berechnung nimmt überall gleich gutes Gelände an.</p>';
   if(R.src<0)h+='<p class="warn">Am letzten Ort ist kein begehbares Gelände. Ort neu setzen.</p>';
@@ -824,23 +860,8 @@ function renderSummary(){
 }
 function renderPlan(){
   if(!R){$('#plan').hidden=true;return}$('#plan').hidden=false;
-  let h='<h2>Absuche von innen nach außen</h2><div class="tw"><table><thead><tr><th>Zone</th><th>Gehzeit ab LKO</th><th>Fläche</th><th>Objekte</th><th>Dauer</th><th>Fertig nach</th></tr></thead><tbody>';
-  R.zones.forEach(z=>{
-    h+='<tr><td><i class="dot" style="background:'+ZC[z.z-1]+'"></i>Zone '+z.z+'</td><td>'+nf(z.t0)+' bis '+nf(z.t1)+' min</td><td>'+nf(z.ha)+' ha</td><td>'+z.objs+'</td><td>'+dur(z.dur)+'</td><td>'+dur(z.end)+'</td></tr>';
-  });
-  h+='</tbody></table></div><p class="note">Alle '+S.N+(S.N===1?' Trupp sucht':' Trupps suchen')+' zuerst Zone 1, dann Zone 2 und so weiter. Zone wählen unter der Karte, um die Einteilung zu sehen.</p>';
+  let h='<div class="btns" style="margin-top:12px"><button class="btn main" id="bCopy">Plan kopieren</button></div><div id="copyOut" hidden style="margin-top:10px"><p class="note" style="margin:0 0 6px">Kopieren war nicht möglich. Text markieren und kopieren:</p><textarea id="copyTxt" readonly></textarea></div>';
   $('#plan').innerHTML=h;
-}
-function renderTrupps(){
-  if(!R){$('#trupps').hidden=true;return}$('#trupps').hidden=false;
-  const z=R.zones.find(o=>o.z===(S.sel||1))||R.zones[0];
-  if(!z){$('#trupps').innerHTML='<h2>Einteilung der Trupps</h2><p class="note">Keine Zone vorhanden.</p>';return}
-  let h='<h2>Einteilung Zone '+z.z+'</h2><p class="note" style="margin:0 0 8px">Start nach '+dur(z.start)+', Ende nach '+dur(z.end)+'</p><div class="tw"><table><thead><tr><th>Trupp</th><th>Fläche</th><th>Objekte</th><th>Dauer</th></tr></thead><tbody>';
-  z.sec.forEach((s,i)=>{
-    h+='<tr><td><i class="dot" style="background:'+ZC[z.z-1]+'"></i>Trupp '+(i+1)+'</td><td>'+nf(s.ha,1)+' ha</td><td>'+s.objs+'</td><td>'+(s.cells+s.objs?dur(Math.max(1,s.min)):'–')+'</td></tr>';
-  });
-  h+='</tbody></table></div><div class="btns" style="margin-top:12px"><button class="btn main" id="bCopy">Plan kopieren</button></div><div id="copyOut" hidden style="margin-top:10px"><p class="note" style="margin:0 0 6px">Kopieren war nicht möglich. Text markieren und kopieren:</p><textarea id="copyTxt" readonly></textarea></div>';
-  $('#trupps').innerHTML=h;
   $('#bCopy').onclick=copyPlan;
 }
 function planText(){
@@ -867,12 +888,88 @@ function renderOepnv(){
   const hit=all.filter(o=>o.st!=='none').sort((a,b)=>a.tm-b.tm);
   if(!hit.length)h+='<p class="note" style="margin:0">Keine Haltestelle im Zeitbudget erreichbar ('+all.length+' geprüft).</p>';
   else{
+    const sn=tmin($('#tSeen').value),nw=tmin($('#tNow').value);
+    if(sn!==null&&nw!==null){
+      const clk=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+      let span=nw-sn;if(span<0)span+=1440;
+      const byL=new Map();
+      hit.filter(o=>o.st==='walk').forEach(o=>{let a=byL.get(o.L);if(!a){a=[];byL.set(o.L,a)}a.push(o)});
+      let rows='';
+      byL.forEach((arr,L)=>{
+        const o=arr[0],e=o.tm;if(e>span)return;
+        const n=Math.floor((span-e)/L.interval)+1;
+        rows+='<li><b>'+L.name+'</b> ab '+o.s.n+': Abfahrt zwischen <b>'+clk(sn+e)+'</b> und <b>'+clk(nw)+'</b> möglich (Takt '+L.interval+' min, bis zu '+n+' Fahrten). Frühester Einstieg nach '+dur(e)+' Fußweg.</li>';
+      });
+      h+='<h3 style="font-size:14px;margin:0 0 6px">Welche Fahrten kommen in Frage</h3>'+(rows?'<ul class="l">'+rows+'</ul><p class="note">Abgleich mit dem Fahrplan: Nur Abfahrten in diesem Zeitfenster kommen infrage. Der Takt ist ein Standardwert, bitte unter Eingaben anpassen oder mit dem Verkehrsbetrieb klären.</p>':'<p class="note">Keine Linie erreichbar, die in dieser Zeit schon abgefahren sein könnte.</p>')+'<h3 style="font-size:14px;margin:12px 0 6px">Haltestellen im Zeitbudget</h3>';
+    }
     h+='<ul class="l">'+hit.slice(0,30).map(o=>'<li><b>'+o.s.n+'</b> ('+o.L.name+'): '+(o.st==='walk'?'zu Fuß in '+dur(o.tm):'nur per Fahrt, frühestens nach '+dur(o.tm))+'</li>').join('')+'</ul>';
     h+='<p class="note">Violette Fläche auf der Karte: Bereich, den die Person nur mit Fahrt erreichen konnte. Dort wird nicht abgesucht. Verkehrsbetrieb informieren, Haltestellen kontrollieren, Aufnahmen und Fahrpersonal prüfen.</p>';
   }
   $('#oepnv').innerHTML=h;
 }
-function renderPanels(){renderChips();renderSummary();renderPlan();renderTrupps();renderOepnv()}
+function renderHosp(){
+  if(!R){$('#hosp').hidden=true;return}$('#hosp').hidden=false;
+  let h='<h2>Krankenhäuser im Suchbereich</h2>';
+  if(!R.hosp.length)h+='<p class="note" style="margin:0">Kein Krankenhaus im Suchbereich eingetragen. Außerhalb liegende Häuser werden nicht gezeigt. Vermisste Person trotzdem bei Kliniken der Umgebung anfragen.</p>';
+  else{
+    h+='<ul class="l">'+R.hosp.map(o=>'<li><b>'+o.h.n+'</b> (Zone '+o.z+', '+(o.d>=1000?nf(o.d/1000,1)+' km':(Math.round(o.d/10)*10)+' m')+' vom LKO): '+(o.h.em==='yes'?'Notaufnahme eingetragen':'Notaufnahme in den Kartendaten nicht vermerkt, telefonisch klären')+(o.h.ph?', Tel. '+o.h.ph:'')+'</li>').join('')+'</ul>';
+    h+='<p class="note">Auf der Karte mit „K“ markiert. Angaben aus OpenStreetMap, bitte telefonisch prüfen. Nachfragen: Patient aufgenommen oder Person eingeliefert?</p>';
+  }
+  $('#hosp').innerHTML=h;
+}
+function renderTarget(){
+  const el=$('#target');
+  if(!S.tgt){el.hidden=true;return}el.hidden=false;
+  let h='<h2>Weg zur Zieladresse</h2><p class="note" style="margin:0 0 8px"><b>'+S.tgt.name+'</b></p>';
+  if(!R||!M){el.innerHTML=h+'<p class="note" style="margin:0">Berechnung folgt, sobald der letzte bekannte Ort gesetzt und das Gelände geladen ist.</p>';return}
+  const c=toCell(S.tgt.lat,S.tgt.lng),w=M.w,hh=M.h;
+  if(c.x<0||c.y<0||c.x>=w||c.y>=hh){el.innerHTML=h+'<p class="warn">Das Ziel liegt außerhalb des geladenen Geländes. Größeren Radius wählen.</p>';return}
+  const cm=M.cellM,vm=S.speed*1000/60,air=Math.hypot(c.x-S.lkoX,c.y-S.lkoY)*cm;
+  const sn=tmin($('#tSeen').value);
+  const clk=m=>{m=((Math.round(m)%1440)+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
+  const at=m=>sn===null?'':' (Ankunft ca. '+clk(sn+m)+' Uhr, wenn er zur gesehenen Zeit losging)';
+  let wk=Infinity;
+  const cx=Math.floor(c.x),cy=Math.floor(c.y);
+  for(let r=0;r<=6&&!isFinite(wk);r++)for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){
+    if(Math.max(Math.abs(dx),Math.abs(dy))!==r)continue;const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=w||y>=hh)continue;
+    const t=R.tA[y*w+x];if(t<wk)wk=t;
+  }
+  h+='<ul class="l"><li>Luftlinie: <b>'+(air>=1000?nf(air/1000,1)+' km':(Math.round(air/10)*10)+' m')+'</b></li>';
+  if(isFinite(wk))h+='<li>Zu Fuß: <b>'+dur(wk)+'</b> mit Tempo und Gelände dieser Person (Weg ca. '+nf(wk*vm/1000,1)+' km)'+at(wk)+'</li>';
+  else h+='<li>Zu Fuß: kein begehbarer Weg im geladenen Gelände gefunden.</li>';
+  // ÖPNV
+  let best=null,minw=Infinity;
+  if(S.transit){
+    const cand=R.stops.filter(o=>o.idx>=0&&o.L.on&&isFinite(R.tA[o.idx]));
+    cand.forEach(o=>{if(R.tA[o.idx]<minw)minw=R.tA[o.idx]});
+    cand.filter(o=>R.tA[o.idx]<=minw+3).forEach(o=>{
+      const L=o.L,i=L.stops.indexOf(o.s),sp=L.speed*1000/60,tw=R.tA[o.idx];
+      L.stops.forEach((q,j)=>{
+        if(j===i)return;
+        const ride=Math.hypot(q.x-o.s.x,q.y-o.s.y)*cm*L.detour/sp,fin=Math.hypot(q.x-c.x,q.y-c.y)*cm*1.3/vm,tot=tw+L.interval/2+ride+fin;
+        if(!best||tot<best.tot)best={tot,tw,ride,fin,wait:L.interval/2,L,from:o.s,to:q};
+      });
+    });
+  }
+  if(best){
+    h+='<li>Mit ÖPNV ab nächster Haltestelle: <b>'+dur(best.tot)+'</b>'+at(best.tot)+'<br>'+dur(best.tw)+' zu Fuß zu <b>'+best.from.n+'</b>, ca. '+dur(best.wait)+' Wartezeit, '+dur(best.ride)+' Fahrt mit <b>'+best.L.name+'</b> bis <b>'+best.to.n+'</b>, dann '+dur(best.fin)+' zu Fuß.'+(isFinite(wk)&&wk<=best.tot?' Zu Fuß wäre es hier schneller.':'')+'</li>';
+  }else if(S.transit)h+='<li>ÖPNV: keine Haltestelle im geladenen Gelände erreichbar.</li>';
+  h+='</ul><p class="note">Fahrzeit und Takt sind Schätzwerte aus Linienführung und Standardtakt, keine Fahrplanzeiten. Mit dem Fahrplan abgleichen.</p>';
+  el.innerHTML=h;
+}
+async function doTarget(){
+  const q=$('#tq').value.trim();if(!q)return;
+  const m=$('#tMsg');m.textContent='Suche …';
+  try{
+    const r=await geocode(q);
+    if(!r){m.textContent='Adresse nicht gefunden. Anders schreiben, zum Beispiel mit Ort.';return}
+    S.tgt=r;m.textContent='Gefunden: '+r.name;
+    renderTarget();if(A&&R)pushLayers();
+  }catch(e){m.textContent='Die Suche war nicht möglich ('+(e&&e.message?e.message:'Fehler')+').'}
+}
+$('#bTgt').onclick=doTarget;
+$('#tq').addEventListener('keydown',e=>{if(e.key==='Enter')doTarget()});
+function renderPanels(){renderChips();renderSummary();renderTarget();renderPlan();renderOepnv();renderHosp()}
 let pend=false;
 function recompute(){
   if(pend)return;pend=true;
