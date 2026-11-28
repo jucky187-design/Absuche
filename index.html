@@ -379,29 +379,41 @@ function parseHosp(j,n){
   return hosp;
 }
 async function overpass(q){
-  const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter'];let err=null;
-  for(const u of urls){
-    const ac=new AbortController(),to=setTimeout(()=>ac.abort(),75000);
+  const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  let lastErr=null;
+  for(let round=0;round<2;round++){
+    const cs=urls.map(()=>new AbortController());
     try{
-      const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ac.signal});
-      if(!r.ok)throw new Error('HTTP '+r.status);
-      return await r.json();
-    }catch(e){err=e}finally{clearTimeout(to)}
+      const j=await Promise.any(urls.map(async(u,i)=>{
+        const to=setTimeout(()=>cs[i].abort(),30000);
+        try{
+          const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:cs[i].signal});
+          if(!r.ok)throw new Error('HTTP '+r.status);
+          const t=await r.json();
+          if(!t||!Array.isArray(t.elements))throw new Error('leere Antwort');
+          return t;
+        }finally{clearTimeout(to)}
+      }));
+      cs.forEach(c=>{try{c.abort()}catch(_){}});
+      return j;
+    }catch(e){lastErr=(e&&e.errors&&e.errors[0])||e}
   }
-  throw err;
+  throw lastErr||new Error('Kartendienst nicht erreichbar');
 }
 async function loadTerrain(lat,lon){
   const my=++token;
   G=mkGeo(lat,lon,S.R);M=emptyGrid();R=null;
   S.lkoX=M.w/2;S.lkoY=M.h/2;S.sel=0;
   mapMsg('Gelände und Haltestellen werden geladen …');$('#dataMsg').textContent='Daten werden geladen …';renderPanels();
-  const msg=[],els=[];let tOk=false;
+  const msg=[];let els=[],tOk=false;
   const em=e=>(e&&e.message?e.message:'Fehler');
-  try{const j=await overpass(terrainQuery());if(my!==token)return;els.push(...j.elements);tOk=true}catch(e){msg.push('Gelände: '+em(e))}
-  try{const j=await overpass(stopsQuery());if(my!==token)return;els.push(...j.elements)}catch(e){msg.push('Haltestellen: '+em(e))}
+  const [rt,rs,rh]=await Promise.allSettled([overpass(terrainQuery()),overpass(stopsQuery()),overpass(hospQuery())]);
+  if(my!==token)return;
+  if(rt.status==='fulfilled'){els=els.concat(rt.value.elements);tOk=true}else msg.push('Gelände: '+em(rt.reason));
+  if(rs.status==='fulfilled')els=els.concat(rs.value.elements);else msg.push('Haltestellen: '+em(rs.reason));
   if(my!==token)return;
   M=buildTerrain({elements:els});
-  try{const hj=await overpass(hospQuery());if(my!==token)return;M.hosp=parseHosp(hj,M.w)}catch(e){M.hosp=[];msg.push('Krankenhäuser: '+em(e))}
+  if(rh.status==='fulfilled')M.hosp=parseHosp(rh.value,M.w);else{M.hosp=[];msg.push('Krankenhäuser: '+em(rh.reason))}
   if(my!==token)return;
   $('#dataMsg').textContent=(tOk?'Gelände geladen':'Gelände nicht geladen')+': '+M.lines.length+' Linien, '+M.objs.length+' Objekte, '+M.hosp.length+' Krankenhäuser'+(msg.length?'. Fehler bei: '+msg.join('; '):'.');
   mapMsg((tOk?'Gelände geladen':'Gelände nicht geladen (gleichmäßig angenommen)')+': '+M.lines.length+(M.lines.length===1?' Linie':' Linien')+', '+M.objs.length+' Objekte, '+M.hosp.length+' Krankenhäuser.'+(msg.length?' Fehler bei: '+msg.join('; ')+'. „Gelände neu laden“ versucht es erneut.':' Daten © OpenStreetMap-Mitwirkende.'));
