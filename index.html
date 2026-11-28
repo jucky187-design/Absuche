@@ -379,13 +379,13 @@ function parseHosp(j,n){
   return hosp;
 }
 async function overpass(q){
-  const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+  const urls=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.openstreetmap.fr/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   let lastErr=null;
   for(let round=0;round<2;round++){
     const cs=urls.map(()=>new AbortController());
     try{
       const j=await Promise.any(urls.map(async(u,i)=>{
-        const to=setTimeout(()=>cs[i].abort(),30000);
+        const to=setTimeout(()=>cs[i].abort(),50000);
         try{
           const r=await fetch(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:cs[i].signal});
           if(!r.ok)throw new Error('HTTP '+r.status);
@@ -407,7 +407,10 @@ async function loadTerrain(lat,lon){
   mapMsg('Gelände und Haltestellen werden geladen …');$('#dataMsg').textContent='Daten werden geladen …';renderPanels();
   const msg=[];let els=[],tOk=false;
   const em=e=>(e&&e.message?e.message:'Fehler');
-  const [rt,rs,rh]=await Promise.allSettled([overpass(terrainQuery()),overpass(stopsQuery()),overpass(hospQuery())]);
+  const [rs,rh]=await Promise.allSettled([overpass(stopsQuery()),overpass(hospQuery())]);
+  if(my!==token)return;
+  $('#dataMsg').textContent='Haltestellen und Krankenhäuser geladen, Gelände wird geladen …';
+  const [rt]=await Promise.allSettled([overpass(terrainQuery())]);
   if(my!==token)return;
   if(rt.status==='fulfilled'){els=els.concat(rt.value.elements);tOk=true}else msg.push('Gelände: '+em(rt.reason));
   if(rs.status==='fulfilled')els=els.concat(rs.value.elements);else msg.push('Haltestellen: '+em(rs.reason));
