@@ -174,12 +174,14 @@
     // Krafträder
     if (fam === 'krad' || fam === 'quad') {
       if (fam === 'quad') return ['B'].includes(cls);
+      const trikeOnly = cls === 'A' && (has('79.03') || has('79.04'));
       if (v.trike) {
-        if (cls === 'A') return true;
+        if (cls === 'A') return !trikeOnly || has('79.04') || !req.hasTrailer;
         if (cls === 'A1') return req.cls === 'A1';
         if (cls === 'B') return age >= 21; // nationale Regel (§ 6 Abs. 3 FeV)
         return false;
       }
+      if (trikeOnly) return false;
       if (req.cls === 'AM') return ['AM', 'A1', 'A2', 'A', 'B', 'T'].includes(cls);
       if (cls === 'A') return true;
       if (cls === 'A2') return req.cls === 'A1' || req.cls === 'A2';
@@ -195,17 +197,21 @@
 
     const b = v.base;
     const tm = req.tm, comb = req.combined, light = req.light;
+    // Besitzstand-Schlüsselzahlen zur Klasse L (Umstellung alter Klassen)
+    if (cls === 'L' && has('174') && v.J === 'T' && v.vmax !== null && v.vmax <= 40) return true;
+    if (cls === 'L' && has('175') && v.vmax !== null && v.vmax <= 25) return true;
     switch (cls) {
       case 'B':
         if (b !== 'B') return false;
         if (light || comb <= 3500) return true;
         return has('96') && comb <= 4250;
       case 'BE':
+        if (has('79.06')) return b === 'B'; // Besitzstand: auch Anhänger > 3.500 kg
         return b === 'B' && (light || tm <= 3500);
       case 'C1':
         return b === 'C1' && light;
       case 'C1E':
-        if (has('79.06')) return b === 'B' && tm > 3500 && comb <= 12000; // Besitzstand BE vor 2013
+        if (has('79.06')) return b === 'B'; // Altbestand: 79.06 gehört eigentlich zu BE
         return (b === 'B' || b === 'C1') && !light && comb <= 12000;
       case 'C':
         return (b === 'C1' || b === 'C') && light;
@@ -234,6 +240,7 @@
     const push = (cls, codes, src) => out.push({ cls, codes, src });
     for (const h of held) {
       push(h.cls, h.codes, h.cls);
+      if (h.cls === 'A' && (h.codes.includes('79.03') || h.codes.includes('79.04'))) continue; // nur Trikes
       const inc = {
         A: ['A2', 'A1', 'AM'], A2: ['A1', 'AM'], A1: ['AM'], B: ['AM', 'L'], T: ['AM', 'L'],
         C: ['C1'], CE: ['C1E', 'BE', 'T'], C1E: ['BE'], D: ['D1'], D1E: ['BE'], DE: ['D1E', 'BE']
@@ -332,14 +339,16 @@
     // Hinweise zur fehlenden Klasse
     if (!ok) {
       const be = held.find(h => h.cls === 'BE');
-      if (req.cls === 'C1E' && be && be.from && be.from < new Date(2013, 0, 19))
-        infos.push('BE wurde vor dem 19.01.2013 erteilt: Besitzstand C1E mit Schlüsselzahl 79.06 (Kombinationen BE mit Anhänger > 3.500 kg bis 12.000 kg). Steht er im Führerschein, bitte C1E mit 79.06 eintragen.');
+      if (req.cls === 'C1E' && be && !be.codes.includes('79.06') && req.veh.base === 'B' && be.from && be.from < new Date(2013, 0, 19))
+        infos.push('BE wurde vor dem 19.01.2013 erteilt: Steht bei BE die Schlüsselzahl 79.06 im Führerschein (Anhänger über 3.500 kg), bitte bei BE eintragen.');
       if (req.cls === 'B96' && held.some(h => h.cls === 'B'))
         infos.push('Für Schlüsselzahl 96 genügt eine Fahrerschulung (mind. 7 Stunden) ohne Prüfung.');
       const min = MIN_AGE[req.cls];
       if (age !== null && min && age < min) infos.push('Mindestalter für Klasse ' + req.cls + ' ist ' + min + ' Jahre – die Person ist ' + age + '.');
     }
     if (expired.length) warnings.push('Nicht berücksichtigt: ' + expired.join(', ') + '.');
+    if (!ok && expired.some(x => /^(C1E|C1|CE|C|D1E|D1|DE|D) \(abgelaufen/.test(x)))
+      infos.push('Abgelaufene C-/D-Klassen können bei der Führerscheinstelle verlängert werden (ärztliche Untersuchung, Sehtest; bei C1/C1E aus alter Klasse 3 auch nachträglich). Bis dahin besteht keine Berechtigung.');
 
     // Technische Prüfung (keine Fahrerlaubnisfrage, aber Voraussetzung für die Fahrt)
     const tech = [];
@@ -377,24 +386,68 @@
     };
   }
 
-  // Hilfe: Umstellung alte Klasse 3 (erteilt vor 1.1.1999), Anlage 3 FeV
-  function oldClass3(birth, issued) {
+  /*
+   * Umstellung alter westdeutscher Klassen (erteilt bis 31.12.1998), nach Anlage 3 FeV.
+   * Stichtage: 1.4.1980 und 1.1.1989. C-Klassen aus 2 und 3 befristet bis zum 50. Lebensjahr.
+   * Liefert { Klasse: {on, from, until, codes} }.
+   */
+  const OLD_CLASSES = {
+    '1': 'Klasse 1 – Krafträder',
+    '2': 'Klasse 2 – Lkw über 7,5 t, Züge',
+    '3': 'Klasse 3 – Pkw/Lkw bis 7,5 t',
+    '4': 'Klasse 4 – Kleinkrafträder',
+    '5': 'Klasse 5 – Zugmaschinen, Arbeitsmaschinen'
+  };
+  function oldClass(cls, birth, issued) {
     const b = parseDate(birth);
-    const until = b ? addYears(b, 50) : null;
-    const iso = d => d ? d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') : '';
+    const d = parseDate(issued);
+    const iso = x => x ? x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0') : '';
+    const u50 = iso(b ? addYears(b, 50) : null);
     const from = issued || '';
-    return {
-      AM: { on: true, from, until: '', codes: '' },
-      B: { on: true, from, until: '', codes: '' },
-      BE: { on: true, from, until: '', codes: '' },
-      C1: { on: true, from, until: iso(until), codes: '' },
-      C1E: { on: true, from, until: iso(until), codes: '' },
-      CE: { on: true, from, until: iso(until), codes: '79' },
-      L: { on: true, from, until: '', codes: '' }
-    };
+    const before80 = d ? d < new Date(1980, 3, 1) : false;
+    const before89 = d ? d < new Date(1989, 0, 1) : false;
+    const e = (codes, until) => ({ on: true, from, until: until || '', codes: codes || '' });
+    const out = {};
+    if (cls === '1') {
+      Object.assign(out, { A: e(), A2: e(), A1: e(), AM: e(), L: e(before89 ? '174, 175' : '174') });
+    } else if (cls === '2') {
+      Object.assign(out, {
+        A: e('79.03, 79.04'), AM: e(), B: e(), BE: e('79.06'),
+        C1: e('', u50), C1E: e('', u50), C: e('', u50), CE: e('', u50), L: e('174, 175'), T: e()
+      });
+      if (before80) out.A1 = e('79.05');
+    } else if (cls === '3') {
+      Object.assign(out, {
+        AM: e(), B: e(), BE: e(), C1: e('', u50), C1E: e('', u50), CE: e('79', u50), L: e('174, 175')
+      });
+      if (before80) out.A1 = e();
+    } else if (cls === '4') {
+      Object.assign(out, { AM: e(), L: e('174, 175') });
+      if (before80) out.A1 = e();
+    } else if (cls === '5') {
+      Object.assign(out, before89 ? { AM: e(), L: e('174, 175') } : { L: e('174') });
+    }
+    return out;
+  }
+  const oldClass3 = (birth, issued) => oldClass('3', birth, issued);
+
+  // Mehrere alte Klassen zusammenführen: die weitergehende Berechtigung bleibt
+  function mergeClasses(a, b) {
+    const out = Object.assign({}, a);
+    for (const [k, v] of Object.entries(b)) {
+      const cur = out[k];
+      if (!cur || !cur.on) { out[k] = v; continue; }
+      const cc = String(cur.codes || '').trim(), vc = String(v.codes || '').trim();
+      // ohne Beschränkung schlägt mit Beschränkung; frühere Erteilung bleibt
+      const pick = (cc && !vc) ? v : cur;
+      const from = [cur.from, v.from].filter(Boolean).sort()[0] || '';
+      const until = (!cur.until || !v.until) ? (pick.until || '') : [cur.until, v.until].sort().pop();
+      out[k] = { on: true, from, until, codes: pick.codes || '' };
+    }
+    return out;
   }
 
-  const api = { CLASSES, MIN_AGE, check, requirement, classifyVehicle, oldClass3, parseDate, fmt, ageAt, exchangeDeadline };
+  const api = { CLASSES, MIN_AGE, check, requirement, classifyVehicle, oldClass, oldClass3, mergeClasses, OLD_CLASSES, parseDate, fmt, ageAt, exchangeDeadline };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.FE = api;
 })(typeof window !== 'undefined' ? window : this);

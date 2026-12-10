@@ -48,6 +48,7 @@ td input{margin:0;min-height:40px}
 .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:end}
 button{font:600 15px Archivo;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
 button.p{background:var(--ink);color:var(--paper)}
+.old{margin-top:18px;padding-top:14px;border-top:2px solid #0000001f}.old h3{font:700 17px Archivo;margin:0 0 2px}.old .sub{margin:4px 0 0}
 .pre{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}.pre button{flex:none;font-size:14px;border-color:var(--line);background:var(--paper)}
 .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
 .cols h3{font:700 16px Archivo;margin:0 0 8px;padding-bottom:6px;border-bottom:2px solid currentColor}
@@ -101,10 +102,16 @@ ol,ul{padding-left:20px;margin:8px 0}li{margin:4px 0}
       <thead><tr><th>9 Klasse</th><th>10 erteilt am</th><th>11 gültig bis</th><th>12 Schlüsselzahlen</th></tr></thead>
       <tbody id="cls"></tbody>
     </table>
-    <div class="row">
-      <label style="flex:1 1 180px">Alte Klasse 3 erteilt am (vor 1999)<input type="date" id="k3"></label>
-      <button type="button" id="k3b">Klasse 3 umstellen</button>
-      <button type="button" id="clr">Klassen leeren</button>
+    <div class="old">
+      <h3>Alter Führerschein (erteilt bis 1998)</h3>
+      <p class="sub">Alte Klasse wählen und übernehmen – sie wird nach Anlage 3 FeV in die heutigen Klassen umgestellt. Mehrere alte Klassen nacheinander übernehmen; die weitergehende Berechtigung bleibt.</p>
+      <div class="row">
+        <label style="flex:1 1 200px">Alte Klasse<select id="okl"></select></label>
+        <label style="flex:1 1 160px">erteilt am<input type="date" id="k3"></label>
+        <button type="button" id="k3b">Übernehmen</button>
+        <button type="button" id="clr">Klassen leeren</button>
+      </div>
+      <p class="sub" id="oldMsg" aria-live="polite"></p>
     </div>
   </section>
 
@@ -239,7 +246,8 @@ function render() {
   if (r.base && !['krad'].includes(r.base) && r.vehicleMass > 0 && !['AM','A1','A2','A','L','T'].includes(r.required)) {
     const comb = r.combined, max = Math.max(comb * 1.12, comb > 4250 ? 13500 : 5000);
     const pct = x => (x / max * 100).toFixed(2) + '%';
-    const ticks = [3500, 4250, 7500, 12000].filter(x => x < max).map(x => `<div class="tick" style="left:${pct(x)}"><span>${(x/1000).toLocaleString('de-DE')} t</span></div>`).join('');
+    const TK = {B:[3500,4250,12000],C1:[7500,12000],C:[7500],D1:[],D:[]}[r.base] || [3500,7500,12000];
+    const ticks = TK.filter(x => x < max && !(x === 4250 && max > 8000)).map(x => `<div class="tick" style="left:${pct(x)}"><span>${(x/1000).toLocaleString('de-DE')} t</span></div>`).join('');
     bar = `<div class="bar" aria-hidden="true"><div class="track"><div class="seg v" style="width:${pct(r.vehicleMass)}">Zugfz.</div>${r.hasTrailer && r.trailerMass ? `<div class="seg t" style="width:${pct(r.trailerMass)}">Anh.</div>` : ''}${ticks}</div>
       <div class="legend"><span>Summe zGM ${comb.toLocaleString('de-DE')} kg</span><span>${r.hasTrailer ? 'Anhänger ' + r.trailerMass.toLocaleString('de-DE') + ' kg' : 'ohne Anhänger'}</span></div></div>`;
   }
@@ -251,7 +259,7 @@ function render() {
     ${r.tech.length ? `<div class="sec"><h4>Technik (Fahrzeugschein)</h4><ul>${r.tech.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${esc(c.text)}</li>`).join('')}</ul></div>` : ''}
     ${list('Hinweise', r.infos)}${list('Zum Führerschein', r.warnings, 'may')}
     <p class="note">Alter am ${FE.fmt(r.date)}: ${r.age ?? '–'} Jahre · Mindestalter für ${esc(r.requiredLabel)}: ${r.minAge ?? '–'}${r.ageNote ? ' (' + esc(r.ageNote) + ')' : ''}.<br>
-    Berechnung nach §§ 6, 10, 23 FeV und Anlage 9 FeV. Ohne Gewähr; Sonderfälle (Feuerwehr-/Rettungsdienst-Fahrberechtigung, ausländische Führerscheine, Besitzstände anderer alter Klassen) bitte einzeln prüfen.</p>`;
+    Berechnung nach §§ 6, 10, 23 FeV und Anlage 9 FeV. Ohne Gewähr; Sonderfälle (Feuerwehr-/Rettungsdienst-Fahrberechtigung, ausländische Führerscheine, DDR-Klassen, alte Klassen 1a/1b) bitte einzeln prüfen.</p>`;
   $('mini').innerHTML = `<b>${esc(r.requiredLabel)}</b><span>${title}</span>`;
 }
 
@@ -272,11 +280,19 @@ document.addEventListener('input', e => {
   update();
 });
 document.addEventListener('change', update);
+$('okl').innerHTML = Object.entries(FE.OLD_CLASSES).map(([k, n]) => `<option value="${k}"${k === '3' ? ' selected' : ''}>${n}</option>`).join('');
 $('k3b').addEventListener('click', () => {
-  if (!$('birth').value) { $('birth').focus(); return; }
-  const m = FE.oldClass3($('birth').value, $('k3').value);
-  for (const [c, e] of Object.entries(m)) { $('on'+c).checked = true; $('fr'+c).value = e.from; $('un'+c).value = e.until; $('co'+c).value = e.codes; }
-  $('doc').value = 'papier'; update();
+  const msg = $('oldMsg');
+  if (!$('birth').value) { msg.textContent = 'Bitte zuerst das Geburtsdatum eintragen (für die Befristung bis zum 50. Lebensjahr).'; $('birth').focus(); return; }
+  if (!$('k3').value) { msg.textContent = 'Bitte das Erteilungsdatum der alten Klasse eintragen – davon hängt die Umstellung ab (Stichtage 1.4.1980 und 1.1.1989).'; $('k3').focus(); return; }
+  if ($('k3').value > '1998-12-31') { msg.textContent = 'Alte Klassen gibt es nur bis 31.12.1998 – spätere Erteilungen sind schon EU-Klassen.'; return; }
+  const cur = read().license.classes;
+  const add = FE.oldClass($('okl').value, $('birth').value, $('k3').value);
+  const m = FE.mergeClasses(cur, add);
+  for (const [c, e] of Object.entries(m)) { if (!e.on) continue; $('on'+c).checked = true; $('fr'+c).value = e.from; $('un'+c).value = e.until; $('co'+c).value = e.codes; }
+  $('doc').value = 'papier';
+  msg.textContent = 'Klasse ' + $('okl').value + ' übernommen: ' + Object.keys(add).join(', ') + '. Bei einem Kartenführerschein gelten die dort eingetragenen Klassen und Schlüsselzahlen.';
+  update();
 });
 $('clr').addEventListener('click', () => { for (const c of FE.CLASSES) { $('on'+c).checked = false; ['fr','un','co'].forEach(p => $(p+c).value = ''); } update(); });
 

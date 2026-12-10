@@ -22,7 +22,7 @@ t('Pkw 2210 + 2000 mit BE', { license: lic({ ...B, BE: { on: true, from: '2010-0
 t('Pkw 2500 + 3500 = 6000 → BE', { license: lic({ ...B, BE: { on: true, from: '2015-01-01' } }), vehicle: pkw(2500, { O1: 3500 }), trailer: anh(3500), trip }, { required: 'BE', verdict: 'ja' });
 t('Pkw 3500 + 3500 B96 reicht nicht', { license: lic({ B: { on: true, from: '2003-05-01', codes: '96' } }), vehicle: pkw(3500, { O1: 3500 }), trailer: anh(3500), trip }, { required: 'BE', verdict: 'nein' });
 t('Pkw 3000 + 3800 → C1E, nur BE', { license: lic({ ...B, BE: { on: true, from: '2015-01-01' } }), vehicle: pkw(3000), trailer: anh(3800), trip }, { required: 'C1E', verdict: 'nein' });
-t('Pkw 3000 + 3800 → C1E 79.06', { license: lic({ ...B, BE: { on: true, from: '2005-01-01' }, C1E: { on: true, from: '2005-01-01', until: '2050-01-01', codes: '79.06' } }), vehicle: pkw(3000, { O1: 3800 }), trailer: anh(3800), trip }, { required: 'C1E', verdict: 'ja' });
+t('Pkw 3000 + 3800 → BE 79.06', { license: lic({ ...B, BE: { on: true, from: '2005-01-01', codes: '79.06' } }), vehicle: pkw(3000, { O1: 3800 }), trailer: anh(3800), trip }, { required: 'C1E', verdict: 'ja' });
 t('Wohnmobil 4000 nur B', { license: lic(B), vehicle: pkw(4000), trailer: {}, trip }, { required: 'C1', verdict: 'nein' });
 t('Lkw 7490 + 4000 alte Kl. 3', { license: lic(FE.oldClass3('1965-01-01', '1984-01-01'), { birth: '1965-01-01' }), vehicle: { J: 'N2', F2: 7490, S1: 3, L: 2, O1: 5000 }, trailer: anh(4000, { L: 2 }), trip }, { required: 'C1E', verdict: 'nein' });
 t('Lkw 7490 + 4000 alte Kl. 3, jung', { license: lic(FE.oldClass3('1980-01-01', '1998-01-01'), { birth: '1980-01-01' }), vehicle: { J: 'N2', F2: 7490, S1: 3, L: 2, O1: 5000 }, trailer: anh(4000, { L: 1 }), trip }, { required: 'C1E', verdict: 'ja' });
@@ -39,5 +39,24 @@ t('A2-Krad mit A1', { license: lic({ A1: { on: true, from: '2003-05-01' } }), ve
 t('Automatik 78 + Schalter', { license: lic({ B: { on: true, from: '2003-05-01', codes: '78' } }), vehicle: pkw(1500, { manual: true }), trailer: {}, trip }, { verdict: 'nein' });
 t('Gewerblich C1 ohne 95', { license: lic({ ...B, C1: { on: true, from: '2010-01-01', until: '2030-01-01' } }), vehicle: { J: 'N2', F2: 7000, S1: 3 }, trailer: {}, trip: { ...trip, commercial: true } }, { verdict: 'nein' });
 t('Anhängelast überschritten', { license: lic({ ...B, BE: { on: true, from: '2010-01-01' } }), vehicle: pkw(2000, { O1: 1500 }), trailer: anh(2000), trip }, { verdict: 'ja', tech: [{ ok: false, text: 'Anhängelast gebremst (O.1) 1.500 kg – überschritten (2.000 kg).' }] });
+
+// alte Klassen
+const old = (k, birth, iss) => lic(FE.oldClass(k, birth, iss), { birth, doc: 'papier' });
+t('Kl. 2: Sattelzug 40 t, jung', { license: old('2', '1980-01-01', '1998-06-01'), vehicle: { J: 'N3', F2: 18000, S1: 2, O1: 30000 }, trailer: anh(24000), trip }, { required: 'CE', verdict: 'ja' });
+t('Kl. 2: Sattelzug, über 50', { license: old('2', '1960-01-01', '1985-06-01'), vehicle: { J: 'N3', F2: 18000, S1: 2 }, trailer: anh(24000), trip }, { verdict: 'nein' });
+t('Kl. 2: Pkw + 3,8-t-Anhänger (BE 79.06)', { license: old('2', '1980-01-01', '1998-06-01'), vehicle: pkw(3000, { O1: 3800 }), trailer: anh(3800), trip }, { required: 'C1E', verdict: 'ja' });
+t('Kl. 2: Traktor 50 km/h (T)', { license: old('2', '1960-01-01', '1985-06-01'), vehicle: { J: 'T', lof: true, T: 50, F2: 6000 }, trailer: {}, trip }, { required: 'T', verdict: 'ja' });
+t('Kl. 2: Motorrad nicht (A nur Trike)', { license: old('2', '1960-01-01', '1985-06-01'), vehicle: { J: 'L3e', P1: 600, P2: 50, G: 200 }, trailer: {}, trip }, { required: 'A', verdict: 'nein' });
+t('Kl. 2: Trike ja (A 79.03)', { license: old('2', '1960-01-01', '1985-06-01'), vehicle: { J: 'L5e', P2: 60 }, trailer: {}, trip }, { required: 'A', verdict: 'ja' });
+t('Kl. 1: Motorrad 70 kW', { license: old('1', '1960-01-01', '1980-06-01'), vehicle: { J: 'L3e', P1: 1000, P2: 70, G: 220 }, trailer: {}, trip }, { required: 'A', verdict: 'ja' });
+t('Kl. 1: Pkw nicht', { license: old('1', '1960-01-01', '1980-06-01'), vehicle: pkw(1500), trailer: {}, trip }, { required: 'B', verdict: 'nein' });
+t('Kl. 4 vor 1980: 125er (A1)', { license: old('4', '1960-01-01', '1977-06-01'), vehicle: { J: 'L3e', P1: 125, P2: 11, G: 140 }, trailer: {}, trip }, { required: 'A1', verdict: 'ja' });
+t('Kl. 4 nach 1980: Mofa/Roller AM', { license: old('4', '1970-01-01', '1986-06-01'), vehicle: { J: 'L1e', T: 45 }, trailer: {}, trip }, { required: 'AM', verdict: 'ja' });
+t('Kl. 4 nach 1980: 125er nein', { license: old('4', '1970-01-01', '1986-06-01'), vehicle: { J: 'L3e', P1: 125, P2: 11, G: 140 }, trailer: {}, trip }, { required: 'A1', verdict: 'nein' });
+t('Kl. 5: Traktor 40 km/h lof', { license: old('5', '1970-01-01', '1990-06-01'), vehicle: { J: 'T', lof: true, T: 40, F2: 6000 }, trailer: anh(8000), trip }, { required: 'L', verdict: 'ja' });
+t('Kl. 5: Zugmaschine 40 km/h gewerblich (L 174)', { license: old('5', '1970-01-01', '1990-06-01'), vehicle: { J: 'T', lof: false, T: 40, F2: 3000 }, trailer: {}, trip }, { required: 'B', verdict: 'ja' });
+t('Kl. 5: Pkw nein', { license: old('5', '1970-01-01', '1990-06-01'), vehicle: pkw(1500), trailer: {}, trip }, { verdict: 'nein' });
+t('Kl. 3 + Kl. 1 zusammen', { license: lic(FE.mergeClasses(FE.oldClass('3', '1980-01-01', '1998-01-01'), FE.oldClass('1', '1980-01-01', '1999-01-01')), { birth: '1980-01-01' }), vehicle: { J: 'L3e', P1: 1000, P2: 70, G: 220 }, trailer: {}, trip }, { verdict: 'ja' });
+t('Merge 2 + 3: CE ohne 79', { license: lic(FE.mergeClasses(FE.oldClass('3', '1980-01-01', '1997-01-01'), FE.oldClass('2', '1980-01-01', '1998-01-01')), { birth: '1980-01-01' }), vehicle: { J: 'N2', F2: 7490, S1: 3, L: 2 }, trailer: anh(8000, { L: 3 }), trip }, { verdict: 'ja' });
 console.log(fail ? `\n${fail} Fehler` : '\nAlle Tests bestanden');
 process.exit(fail ? 1 : 0);
