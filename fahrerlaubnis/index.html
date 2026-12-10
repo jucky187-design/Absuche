@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fahrerlaubnis-Check</title>
+<meta name="claude:search" content="Prüfrechner für deutsche Fahrerlaubnisklassen: Man trägt die Klassen aus dem Führerschein samt Geburtsdatum, Erteilungs- und Ablaufdaten und Schlüsselzahlen ein, dazu die Werte aus dem Fahrzeugschein von Zugfahrzeug und Anhänger. Die Seite berechnet die erforderliche Klasse (B, B96, BE, C1E, CE usw.) und zeigt groß, ob die Person das Gespann führen darf, mit Rechenweg und Hinweisen. Gestaltet wie Führerscheinkarte und Zulassungsbescheinigung nebeneinander.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sachlich wie eine Verkehrskontrolle – klare Antwort, Rechenweg dahinter.
+   IDEA: Führerscheinkarte (Rückseite mit Klassentabelle, Felder 9–12) und Zulassungsbescheinigung Teil I liegen auf dem Tisch.
+   PICTURE: großes Urteil mit Klassenkürzel und ein Massenbalken Zugfahrzeug + Anhänger mit den Grenzen 3,5 / 4,25 / 12 t.
+   COLOUR and TYPE: Weiß, Führerschein-Rosé, ZB-I-Graugrün, EU-Blau für "ja", Signalrot für "nein"; Archivo breit/schwer + Archivo.
+   LAYOUT: Eingaben links als zwei Dokumente, Ergebnis rechts klebend; auf dem Handy Ergebnis oben, Kurzurteil unten fixiert. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f4f5f7,#0f1216);--paper:light-dark(#fff,#181c22);--ink:light-dark(#14171c,#e9ecf0);--mute:light-dark(#5a626d,#98a2ae);
+  --line:light-dark(#d9dde3,#2c333c);--fs:light-dark(#f7dce4,#3a2330);--fs2:light-dark(#e3e9f6,#212a3d);--zb:light-dark(#e6eedf,#1f2a1d);
+  --yes:light-dark(#1d3f9a,#7ea2ff);--no:light-dark(#c8102e,#ff6b7d);--may:light-dark(#9a5a00,#f2b04c);--field:light-dark(#fff,#0f1216)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+header{padding:28px max(4vw,16px) 18px;background:var(--paper);border-bottom:4px solid var(--ink)}
+h1{font:800 clamp(30px,4.6vw,48px)/1.05 Archivo;font-stretch:115%;margin:0;text-wrap:balance}
+header p{margin:8px 0 0;color:var(--mute);max-width:70ch}
+main{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px;padding:24px max(4vw,16px) 96px;max-width:1320px;margin:auto}
+.doc{border-radius:14px;padding:18px clamp(14px,2vw,22px);margin-bottom:22px;box-shadow:0 1px 0 var(--line),0 8px 24px -16px #0006}
+.fs{background:linear-gradient(135deg,var(--fs),var(--fs2))}
+.zb{background:var(--zb)}
+.trip{background:var(--paper)}
+h2{font:800 22px/1.15 Archivo;font-stretch:110%;margin:0 0 4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px 12px}
+label{display:block;font-size:13px;color:var(--mute)}
+label b{color:var(--ink);font-weight:700;margin-right:4px}
+input,select{font:inherit;font-size:16px;width:100%;min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);margin-top:3px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--yes);outline-offset:1px}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-size:15px;color:var(--ink)}
+.chk input{width:22px;min-height:22px;height:22px;margin:0;accent-color:var(--yes)}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th{font-size:12px;color:var(--mute);text-align:left;font-weight:600;padding:4px 6px}
+td{padding:3px 6px;border-top:1px solid #0000001a;vertical-align:middle}
+td.c{width:88px}td.c label{display:flex;align-items:center;gap:8px;font:800 18px Archivo;color:var(--ink);min-height:44px;cursor:pointer}
+td.c input{width:20px;height:20px;min-height:20px;margin:0;accent-color:var(--yes)}
+tr.off td:not(.c){opacity:.45}
+td input{margin:0;min-height:40px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:end}
+button{font:600 15px Archivo;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer}
+button.p{background:var(--ink);color:var(--paper)}
+.pre{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}.pre button{flex:none;font-size:14px;border-color:var(--line);background:var(--paper)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.cols h3{font:700 16px Archivo;margin:0 0 8px;padding-bottom:6px;border-bottom:2px solid currentColor}
+.hide{display:none!important}
+/* Ergebnis */
+aside{position:sticky;top:16px;align-self:start}
+.res{background:var(--paper);border-radius:14px;padding:22px;border-top:10px solid var(--c,var(--mute));box-shadow:0 8px 24px -16px #0006}
+.verd{display:flex;gap:18px;align-items:center}
+.badge{flex:none;min-width:112px;padding:10px 12px;border:4px solid var(--c);border-radius:12px;text-align:center;font:800 clamp(34px,5vw,52px)/1 Archivo;font-stretch:118%;color:var(--c)}
+.badge small{display:block;font:600 12px Archivo;color:var(--mute);margin-top:4px;font-stretch:100%}
+.vt{font:800 clamp(26px,3.4vw,36px)/1.05 Archivo;font-stretch:112%;color:var(--c);margin:0}
+.vs{margin:4px 0 0;color:var(--mute)}
+.bar{margin:22px 0 8px}
+.track{position:relative;height:38px;border-radius:6px;background:light-dark(#eceef2,#232931);display:flex;overflow:visible}
+.seg{height:100%;display:flex;align-items:center;padding:0 8px;font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;color:#fff}
+.seg.v{background:#3b4452}.seg.t{background:#8a93a2}
+.tick{position:absolute;top:-6px;bottom:-6px;border-left:2px dashed var(--ink)}
+.tick span{position:absolute;top:44px;left:-1px;transform:translateX(-50%);font-size:12px;color:var(--mute);white-space:nowrap}
+.legend{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);margin-top:30px}
+ol,ul{padding-left:20px;margin:8px 0}li{margin:4px 0}
+.sec{margin-top:16px}.sec h4{font:700 15px Archivo;margin:0}
+.no{color:var(--no)}.ok{color:var(--yes)}.may{color:var(--may)}
+.note{font-size:13px;color:var(--mute);margin-top:18px;border-top:1px solid var(--line);padding-top:10px}
+.mini{display:none}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}aside{position:static;order:-1}
+  .mini{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:5;gap:12px;align-items:center;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:var(--c,var(--ink));color:#fff;font-weight:700}
+  .mini b{font:800 22px Archivo}}
+@media(max-width:600px){.cols{grid-template-columns:minmax(0,1fr)}.verd{flex-direction:column;align-items:flex-start}
+  table thead{display:none}#cls tr{display:grid;grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:4px 6px;padding:6px 0;border-top:1px solid #0000001a}
+  #cls td{border:0;padding:0;width:auto}#cls td.c{grid-row:span 2}#cls td:nth-child(4){grid-column:2/4}
+  #cls td:not(.c)::before{content:attr(data-l);display:block;font-size:12px;color:var(--mute)}td input{padding:6px;font-size:15px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fahrerlaubnis-Check</h1>
+  <p>Klassen aus dem Führerschein und Werte aus dem Fahrzeugschein eintragen – die Seite rechnet nach FeV aus, welche Klasse das Fahrzeug bzw. Gespann verlangt und ob die Person es führen darf.</p>
+</header>
+<main>
+<div id="inputs">
+  <section class="doc fs" aria-labelledby="h-fs">
+    <h2 id="h-fs">Führerschein</h2>
+    <p class="sub">Vorderseite Feld 3 und Rückseite Felder 9–12. Schlüsselzahlen durch Komma trennen, z. B. 96, 78, 79.06, 95.</p>
+    <div class="grid">
+      <label><b>3</b>Geburtsdatum<input type="date" id="birth"></label>
+      <label>Dokument<select id="doc"><option value="karte">Kartenführerschein</option><option value="papier">Papier (grau/rosa)</option></select></label>
+      <label id="lIss"><b>4a</b>Ausstellungsdatum<input type="date" id="docIssued"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" id="bf17">Begleitetes Fahren (BF17)</label>
+    </div>
+    <table>
+      <thead><tr><th>9 Klasse</th><th>10 erteilt am</th><th>11 gültig bis</th><th>12 Schlüsselzahlen</th></tr></thead>
+      <tbody id="cls"></tbody>
+    </table>
+    <div class="row">
+      <label style="flex:1 1 180px">Alte Klasse 3 erteilt am (vor 1999)<input type="date" id="k3"></label>
+      <button type="button" id="k3b">Klasse 3 umstellen</button>
+      <button type="button" id="clr">Klassen leeren</button>
+    </div>
+  </section>
+
+  <section class="doc zb" aria-labelledby="h-zb">
+    <h2 id="h-zb">Fahrzeugschein</h2>
+    <p class="sub">Zulassungsbescheinigung Teil I – Feldnummern wie im Dokument. Beispiele:</p>
+    <div class="pre" id="presets"></div>
+    <div class="cols">
+      <div>
+        <h3>Zugfahrzeug</h3>
+        <div class="grid">
+          <label><b>J</b>Fahrzeugklasse<select id="J">
+            <option value="M1">M1 – Pkw, Wohnmobil</option><option value="N1">N1 – Lkw ≤ 3,5 t</option><option value="N2">N2 – Lkw ≤ 12 t</option><option value="N3">N3 – Lkw &gt; 12 t</option>
+            <option value="M2">M2 – Bus ≤ 5 t</option><option value="M3">M3 – Bus &gt; 5 t</option>
+            <option value="L1e">L1e – Kleinkraftrad ≤ 45 km/h</option><option value="L3e">L3e – Kraftrad</option><option value="L4e">L4e – Krad mit Beiwagen</option><option value="L5e">L5e – Trike</option>
+            <option value="L6e">L6e – Leichtes Quad ≤ 45 km/h</option><option value="L7e">L7e – Quad</option>
+            <option value="T">T – Zugmaschine (Traktor)</option><option value="SAM">Selbstfahrende Arbeitsmaschine</option></select></label>
+          <label><b>F.2</b>zul. Gesamtmasse kg<input type="number" inputmode="numeric" id="F2"></label>
+          <label><b>S.1</b>Sitzplätze inkl. Fahrer<input type="number" inputmode="numeric" id="S1"></label>
+          <label><b>L</b>Anzahl Achsen<input type="number" inputmode="numeric" id="L"></label>
+          <label><b>O.1</b>Anhängelast gebremst kg<input type="number" inputmode="numeric" id="O1"></label>
+          <label><b>O.2</b>Anhängelast ungebremst kg<input type="number" inputmode="numeric" id="O2"></label>
+          <label><b>T</b>Höchstgeschw. km/h<input type="number" inputmode="numeric" id="T"></label>
+          <label><b>18</b>Länge m<input type="number" inputmode="decimal" step="0.01" id="len"></label>
+          <label class="kr"><b>P.1</b>Hubraum cm³<input type="number" inputmode="numeric" id="P1"></label>
+          <label class="kr"><b>P.2</b>Leistung kW<input type="number" inputmode="decimal" id="P2"></label>
+          <label class="kr"><b>G</b>Leermasse kg<input type="number" inputmode="numeric" id="G"></label>
+        </div>
+        <label class="chk" id="lofL"><input type="checkbox" id="lof">Land-/forstwirtschaftlicher Einsatz</label>
+        <label class="chk"><input type="checkbox" id="manual">Schaltgetriebe (nicht Automatik)</label>
+      </div>
+      <div>
+        <h3>Anhänger</h3>
+        <label class="chk"><input type="checkbox" id="tp">Mit Anhänger</label>
+        <div class="grid" id="tg">
+          <label><b>F.2</b>zul. Gesamtmasse kg<input type="number" inputmode="numeric" id="tF2"></label>
+          <label><b>L</b>Anzahl Achsen<input type="number" inputmode="numeric" id="tL"></label>
+          <label>Tatsächliche Masse kg (optional)<input type="number" inputmode="numeric" id="tAct"></label>
+          <label>Bremse<select id="tBr"><option value="1">gebremst (Auflaufbremse)</option><option value="0">ungebremst</option></select></label>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="doc trip" aria-labelledby="h-tr">
+    <h2 id="h-tr">Fahrt</h2>
+    <div class="grid">
+      <label>Datum der Fahrt<input type="date" id="date"></label>
+      <label class="chk" style="align-self:end"><input type="checkbox" id="com">Gewerbliche Güter-/Personenbeförderung</label>
+    </div>
+  </section>
+</div>
+
+<aside aria-live="polite">
+  <div class="res" id="res"></div>
+</aside>
+</main>
+<div class="mini" id="mini"></div>
+<script src="engine.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const KEY = 'fe-check-v1';
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); };
+const DESC = {AM:'Kleinkraftrad',A1:'Krad 125 cm³',A2:'Krad 35 kW',A:'Krafträder',B:'Pkw 3,5 t',BE:'B + Anh. 3,5 t',C1:'Lkw 7,5 t',C1E:'C1 + Anh., 12 t',C:'Lkw',CE:'C + Anhänger',D1:'Bus 16 Pl.',D1E:'D1 + Anhänger',D:'Bus',DE:'D + Anhänger',L:'Traktor 40 km/h',T:'Traktor 60 km/h'};
+
+$('cls').innerHTML = FE.CLASSES.map(c => `<tr id="r${c}" class="off">
+  <td class="c"><label title="${DESC[c]}"><input type="checkbox" id="on${c}">${c}</label></td>
+  <td data-l="10 erteilt am"><input type="date" id="fr${c}" aria-label="${c} erteilt am"></td>
+  <td data-l="11 gültig bis"><input type="date" id="un${c}" aria-label="${c} gültig bis"></td>
+  <td data-l="12 Schlüsselzahlen"><input type="text" id="co${c}" aria-label="${c} Schlüsselzahlen" placeholder="–" autocomplete="off"></td></tr>`).join('');
+
+const VF = ['J','F2','S1','L','O1','O2','T','len','P1','P2','G'];
+const PRESETS = [
+  ['Pkw + Wohnwagen', {J:'M1',F2:2210,S1:5,L:2,O1:2000,O2:750,T:210}, {tp:true,tF2:2000,tL:1,tBr:'1'}],
+  ['Transporter + Anhänger', {J:'N1',F2:3500,S1:3,L:2,O1:3500,O2:750,T:160}, {tp:true,tF2:3500,tL:2,tBr:'1'}],
+  ['Pick-up + Pferdeanhänger', {J:'N1',F2:3200,S1:5,L:2,O1:3500,O2:750,T:180}, {tp:true,tF2:3500,tL:2,tBr:'1'}],
+  ['7,5-Tonner + Anhänger', {J:'N2',F2:7490,S1:3,L:2,O1:5000,O2:750,T:90}, {tp:true,tF2:4000,tL:1,tBr:'1'}],
+  ['Wohnmobil 4,1 t', {J:'M1',F2:4100,S1:4,L:2,O1:2000,O2:750,T:130}, {tp:false}],
+  ['Traktor 40 km/h', {J:'T',F2:6500,S1:1,L:2,O1:12000,T:40,lof:true}, {tp:true,tF2:12000,tL:2,tBr:'1'}],
+  ['125er', {J:'L3e',P1:125,P2:11,G:140,T:110,S1:2,L:2}, {tp:false}],
+  ['Kleinbus 9 Sitze', {J:'M1',F2:3200,S1:9,L:2,O1:2500,T:160,len:5.4}, {tp:false}]
+];
+$('presets').innerHTML = PRESETS.map((p,i) => `<button type="button" data-i="${i}">${p[0]}</button>`).join('');
+$('presets').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const [, v, t] = PRESETS[+b.dataset.i];
+  VF.forEach(k => $(k).value = v[k] ?? (k === 'J' ? 'M1' : ''));
+  $('lof').checked = !!v.lof; $('tp').checked = !!t.tp;
+  ['tF2','tL','tBr'].forEach(k => { if (t[k] !== undefined) $(k).value = t[k]; });
+  $('tAct').value = ''; update();
+});
+
+function read() {
+  const classes = {};
+  for (const c of FE.CLASSES) classes[c] = {on:$('on'+c).checked, from:$('fr'+c).value, until:$('un'+c).value, codes:$('co'+c).value};
+  const vehicle = {}; VF.forEach(k => vehicle[k] = $(k).value);
+  vehicle.lof = $('lof').checked; vehicle.manual = $('manual').checked;
+  return {
+    license:{birth:$('birth').value, doc:$('doc').value, docIssued:$('docIssued').value, bf17:$('bf17').checked, classes},
+    vehicle,
+    trailer:{present:$('tp').checked, F2:$('tF2').value, L:$('tL').value, actual:$('tAct').value, braked:$('tBr').value === '1'},
+    trip:{date:$('date').value || today(), commercial:$('com').checked}
+  };
+}
+function write(s) {
+  const L = s.license || {}, V = s.vehicle || {}, T = s.trailer || {}, P = s.trip || {};
+  $('birth').value = L.birth || ''; $('doc').value = L.doc || 'karte'; $('docIssued').value = L.docIssued || ''; $('bf17').checked = !!L.bf17;
+  for (const c of FE.CLASSES) { const e = (L.classes || {})[c] || {}; $('on'+c).checked = !!e.on; $('fr'+c).value = e.from || ''; $('un'+c).value = e.until || ''; $('co'+c).value = e.codes || ''; }
+  VF.forEach(k => $(k).value = V[k] ?? (k === 'J' ? 'M1' : '')); $('lof').checked = !!V.lof; $('manual').checked = V.manual !== false;
+  $('tp').checked = !!T.present; $('tF2').value = T.F2 || ''; $('tL').value = T.L || ''; $('tAct').value = T.actual || ''; $('tBr').value = T.braked === false ? '0' : '1';
+  $('date').value = today(); $('com').checked = !!P.commercial;
+}
+
+const SAMPLE = {
+  license:{birth:'1986-06-14', doc:'karte', docIssued:'2016-03-02', classes:{AM:{on:true,from:'2005-08-01'},B:{on:true,from:'2005-08-01'},L:{on:true,from:'2005-08-01'}}},
+  vehicle:{J:'M1',F2:2210,S1:5,L:2,O1:2000,O2:750,T:210,manual:true},
+  trailer:{present:true,F2:2000,L:1,braked:true},
+  trip:{date:today()}
+};
+
+function render() {
+  const r = FE.check(read());
+  const col = r.verdict === 'ja' ? 'var(--yes)' : r.verdict === 'bedingt' ? 'var(--may)' : 'var(--no)';
+  document.documentElement.style.setProperty('--c', col);
+  const title = r.verdict === 'ja' ? 'Darf fahren' : r.verdict === 'bedingt' ? 'Darf fahren – mit Auflagen' : 'Darf nicht fahren';
+  const alt = r.alternatives.length ? ' oder ' + r.alternatives.join(', ') : '';
+  const sub = r.ok ? 'Gedeckt durch Klasse ' + r.coveredBy.join(', ') + '.' :
+    'Erforderlich ist Klasse ' + r.requiredLabel + alt + (r.held.length ? '; vorhanden: ' + r.held.join(', ') + '.' : '; keine gültige Klasse eingetragen.');
+  let bar = '';
+  if (r.base && !['krad'].includes(r.base) && r.vehicleMass > 0 && !['AM','A1','A2','A','L','T'].includes(r.required)) {
+    const comb = r.combined, max = Math.max(comb * 1.12, comb > 4250 ? 13500 : 5000);
+    const pct = x => (x / max * 100).toFixed(2) + '%';
+    const ticks = [3500, 4250, 7500, 12000].filter(x => x < max).map(x => `<div class="tick" style="left:${pct(x)}"><span>${(x/1000).toLocaleString('de-DE')} t</span></div>`).join('');
+    bar = `<div class="bar" aria-hidden="true"><div class="track"><div class="seg v" style="width:${pct(r.vehicleMass)}">Zugfz.</div>${r.hasTrailer && r.trailerMass ? `<div class="seg t" style="width:${pct(r.trailerMass)}">Anh.</div>` : ''}${ticks}</div>
+      <div class="legend"><span>Summe zGM ${comb.toLocaleString('de-DE')} kg</span><span>${r.hasTrailer ? 'Anhänger ' + r.trailerMass.toLocaleString('de-DE') + ' kg' : 'ohne Anhänger'}</span></div></div>`;
+  }
+  const list = (h, arr, cls) => arr.length ? `<div class="sec"><h4>${h}</h4><ul>${arr.map(x => `<li class="${cls || ''}">${esc(x)}</li>`).join('')}</ul></div>` : '';
+  $('res').innerHTML = `<div class="verd"><div class="badge">${esc(r.requiredLabel)}${alt ? `<small>${esc(alt.trim())}</small>` : '<small>erforderlich</small>'}</div>
+    <div><p class="vt">${title}</p><p class="vs">${esc(sub)}</p></div></div>${bar}
+    <div class="sec"><h4>Rechenweg</h4><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol></div>
+    ${r.conditions.length ? `<div class="sec"><h4>Auflagen und Hindernisse</h4><ul>${r.conditions.map(c => `<li class="${c.hard ? 'no' : 'may'}">${esc(c.text)}</li>`).join('')}</ul></div>` : ''}
+    ${r.tech.length ? `<div class="sec"><h4>Technik (Fahrzeugschein)</h4><ul>${r.tech.map(c => `<li class="${c.ok ? 'ok' : 'no'}">${esc(c.text)}</li>`).join('')}</ul></div>` : ''}
+    ${list('Hinweise', r.infos)}${list('Zum Führerschein', r.warnings, 'may')}
+    <p class="note">Alter am ${FE.fmt(r.date)}: ${r.age ?? '–'} Jahre · Mindestalter für ${esc(r.requiredLabel)}: ${r.minAge ?? '–'}${r.ageNote ? ' (' + esc(r.ageNote) + ')' : ''}.<br>
+    Berechnung nach §§ 6, 10, 23 FeV und Anlage 9 FeV. Ohne Gewähr; Sonderfälle (Feuerwehr-/Rettungsdienst-Fahrberechtigung, ausländische Führerscheine, Besitzstände anderer alter Klassen) bitte einzeln prüfen.</p>`;
+  $('mini').innerHTML = `<b>${esc(r.requiredLabel)}</b><span>${title}</span>`;
+}
+
+function update() {
+  for (const c of FE.CLASSES) $('r'+c).classList.toggle('off', !$('on'+c).checked);
+  const j = $('J').value, krad = j.startsWith('L');
+  document.querySelectorAll('.kr').forEach(e => e.classList.toggle('hide', !krad));
+  $('lofL').classList.toggle('hide', j !== 'T');
+  $('tg').classList.toggle('hide', !$('tp').checked);
+  $('lIss').classList.toggle('hide', $('doc').value !== 'karte');
+  render();
+  try { localStorage.setItem(KEY, JSON.stringify(read())); } catch (e) {}
+}
+
+document.addEventListener('input', e => {
+  const m = /^(fr|un|co)([A-Z0-9]+)$/.exec(e.target.id || '');
+  if (m && e.target.value && !$('on'+m[2]).checked) $('on'+m[2]).checked = true;
+  update();
+});
+document.addEventListener('change', update);
+$('k3b').addEventListener('click', () => {
+  if (!$('birth').value) { $('birth').focus(); return; }
+  const m = FE.oldClass3($('birth').value, $('k3').value);
+  for (const [c, e] of Object.entries(m)) { $('on'+c).checked = true; $('fr'+c).value = e.from; $('un'+c).value = e.until; $('co'+c).value = e.codes; }
+  $('doc').value = 'papier'; update();
+});
+$('clr').addEventListener('click', () => { for (const c of FE.CLASSES) { $('on'+c).checked = false; ['fr','un','co'].forEach(p => $(p+c).value = ''); } update(); });
+
+let saved = null;
+try { saved = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+write(saved || SAMPLE);
+update();
+}
+</script>
+</body>
+</html>
