@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zuckerwelle</title>
+<meta name="claude:search" content="Eine deutschsprachige App für Momente mit Verlangen nach Zucker. Ein Knopf startet einen Timer, bei dem ein Zuckerwürfel über eine Welle reitet und sich auflöst; dazu gibt es Atemübung, Zahlenspiel, eigene Wenn-dann-Pläne und einen Verlauf mit Auslösern. Himbeerrot und rosa mit gelbem Knopf. Auch: Craving-Timer, Urge Surfing, Zuckerverzicht-Tracker.">
+<meta name="theme-color" content="#ff9db8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+@font-face{font-family:Fredoka;src:url(fredoka.woff2) format("woff2");font-weight:300 700;font-display:swap}
+:root{color-scheme:light dark;
+  --sky:light-dark(#ff9db8,#4d0d28);--far:light-dark(#f2688f,#6d1339);--mid:light-dark(#d02d60,#8a1746);
+  --sea:light-dark(#980f3e,#26040f);--deep:light-dark(#7a0a30,#180208);--line:light-dark(#c04a72,#6b1f3d);
+  --ink:#fff;--soft:#ffd3de;--skyink:light-dark(#3d0417,#fff);--sun:#ffe352;--dark:#3d0417}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{background:var(--sea)}
+body{margin:0;min-height:100vh;background:var(--sea);color:var(--ink);font:17px/1.5 Fredoka,ui-rounded,system-ui,sans-serif;overflow-x:clip;padding-bottom:84px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,7vw,48px);line-height:1.05;font-weight:600;text-wrap:balance}
+h2{font-size:26px;line-height:1.15;font-weight:600}
+h3{font-size:19px;font-weight:600}
+.wrap{max-width:680px;margin:auto;padding:0 20px;display:grid;gap:24px}
+.wrap>*{min-width:0}
+section{display:grid;gap:12px}
+section+section{border-top:2px solid var(--line);padding-top:24px}
+.soft{color:var(--soft)}
+/* Szene */
+#scene{position:relative;height:clamp(340px,50vh,440px);background:var(--sky);color:var(--skyink);overflow:hidden}
+#scene svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+#scene header{position:relative;max-width:680px;margin:auto;padding:22px 20px 0}
+#clock{font-size:clamp(56px,16vw,88px);line-height:1;font-weight:600;font-variant-numeric:tabular-nums}
+#sub{max-width:23em;margin-top:6px}
+/* Bedienung */
+button,input,textarea,select{font:inherit;font-size:17px;color:inherit}
+button{min-height:46px;border:2px solid var(--line);border-radius:999px;background:none;padding:8px 18px;cursor:pointer;font-weight:500;touch-action:manipulation}
+button:hover{border-color:var(--soft)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+button.go{background:var(--sun);border-color:var(--sun);color:var(--dark);font-weight:600}
+button.big{font-size:23px;min-height:72px;width:100%}
+button[aria-pressed=true],button[aria-selected=true]{background:#fff;border-color:#fff;color:var(--dark)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.scale button{padding:0;font-size:20px;font-weight:600}
+.ends{display:flex;justify-content:space-between;font-size:15px;color:var(--soft)}
+.tip{font-size:21px;line-height:1.35;font-weight:500}
+label{display:grid;gap:6px;font-weight:500}
+input,textarea,select{width:100%;min-height:48px;padding:10px 14px;background:var(--deep);border:2px solid var(--line);border-radius:14px}
+textarea{resize:vertical}
+/* Atmen + Spiel */
+#breath{height:230px;display:grid;place-items:center}
+#ball{width:190px;height:190px;border-radius:50%;background:var(--sun);color:var(--dark);display:grid;place-items:center;font-size:23px;font-weight:600;transform:scale(.6);transition:transform 4s ease-in-out}
+#ball.in{transform:scale(1.1)}#ball.out{transition-duration:6s}
+#grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;max-width:380px}
+#grid button{border-radius:14px;padding:0;min-height:58px;font-size:22px;font-weight:600;background:var(--deep)}
+#grid button:disabled{background:var(--sun);border-color:var(--sun);color:var(--dark);cursor:default}
+/* Verlauf */
+.view{padding-top:28px}
+.num{font-size:88px;line-height:.95;font-weight:600;color:var(--sun)}
+.bar{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2em;gap:10px;align-items:center}
+.bar i{display:block;height:18px;border-radius:9px;background:var(--soft)}
+.bar.top i{background:var(--sun)}
+.bar b{text-align:right}
+ul{list-style:none;margin:0;padding:0}
+li{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+li small{display:block;font-size:15px;color:var(--soft)}
+li button{font-size:15px;padding:6px 14px;flex:none}
+nav{position:fixed;inset:auto 0 0;background:var(--deep);display:flex;justify-content:center;gap:6px;padding:10px 12px;z-index:5}
+nav a{flex:1;max-width:180px;text-align:center;padding:11px 6px;border-radius:999px;color:#fff;text-decoration:none;font-weight:500}
+nav a[aria-current]{background:#fff;color:var(--dark)}
+#toast{position:fixed;inset:auto 16px 84px;margin:auto;max-width:420px;background:#fff;color:var(--dark);border-radius:18px;padding:10px 12px 10px 18px;display:flex;align-items:center;justify-content:space-between;gap:12px;z-index:6}
+@media(prefers-reduced-motion:reduce){#ball{transition:none;transform:none!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="v-jetzt">
+  <div id="scene">
+    <svg id="sea" aria-hidden="true"></svg>
+    <header><h1 id="head">Zuckerwelle</h1><div id="clock" role="timer" hidden></div><p id="sub"></p></header>
+  </div>
+  <div class="wrap" id="s-idle">
+    <button class="go big" id="start">Ich habe Verlangen</button>
+    <p class="soft">Ein Tipp genügt, der Timer läuft sofort. Du musst nicht für immer verzichten, nur diese <span id="mins"></span> Minuten.</p>
+    <section><h3>Mein Grund</h3><p class="tip" id="why0"></p></section>
+    <section><h3>Wann du nicht abwarten solltest</h3>
+      <p class="soft">Zittern, Schwitzen, Herzrasen oder Verwirrtheit können Unterzucker sein, vor allem bei Diabetes. Dann sofort schnellen Zucker nehmen. Bei echtem Hunger: richtig essen. Wenn Essen oder Verzichten dich stark belastet, sprich mit deiner Arztpraxis.</p></section>
+  </div>
+  <div class="wrap" id="s-ride" hidden>
+    <section><h2>Wie stark ist es gerade?</h2><div class="scale" id="before"></div><div class="ends"><span>kaum da</span><span>überwältigend</span></div></section>
+    <section><h2>Was steckt dahinter?</h2><div class="row" id="trig"></div><p class="tip" id="tip" aria-live="polite"></p></section>
+    <section><h2>Überbrücke die Zeit</h2>
+      <div class="row" id="tabs" role="tablist" aria-label="Übung"><button role="tab" id="t-breath" aria-selected="true">Atmen</button><button role="tab" id="t-game" aria-selected="false">Zahlenspiel</button><button role="tab" id="t-why" aria-selected="false">Mein Grund</button></div>
+      <div id="p-breath"><div id="breath"><div id="ball">Bereit</div></div><p class="soft">4 Sekunden ein, 6 Sekunden aus.</p></div>
+      <div id="p-game" hidden><p id="gmsg" aria-live="polite" style="margin-bottom:12px"></p><div id="grid"></div></div>
+      <p id="p-why" class="tip" hidden></p></section>
+    <section><h2>Wie geht es weiter?</h2><div class="row"><button class="go" id="done">Verlangen ist weg</button><button id="ate">Ich habe genascht</button><button id="cancel">Abbrechen</button></div></section>
+  </div>
+  <div class="wrap" id="s-end" hidden>
+    <section><h2>Wie stark ist es jetzt noch?</h2><div class="scale" id="after"></div><div class="ends"><span>kaum da</span><span>überwältigend</span></div></section>
+    <div class="row"><button class="go" id="save">Geschafft, speichern</button><button id="more">Noch 5 Minuten</button><button id="ate2">Ich habe genascht</button></div>
+  </div>
+</div>
+<div id="v-verlauf" class="wrap view" hidden></div>
+<div id="v-plan" class="wrap view" hidden>
+  <h1>Mein Plan</h1>
+  <section><label for="why">Warum ich auf Zucker verzichten will<textarea id="why" rows="3" placeholder="Zum Beispiel: Ich will nachmittags wach bleiben, ohne Süßes zu brauchen."></textarea></label>
+  <p class="soft">Das liest du, wenn das Verlangen kommt.</p></section>
+  <section><h2>Wenn …, dann …</h2><p class="soft">Entscheide jetzt in Ruhe, was du dann tust. Die Vorschläge kannst du überschreiben.</p><div id="plans" style="display:grid;gap:16px"></div></section>
+  <section><label for="len">Länge des Timers<select id="len"><option value="5">5 Minuten</option><option value="10">10 Minuten</option><option value="15">15 Minuten</option><option value="20">20 Minuten</option></select></label></section>
+  <section><h2>Deine Daten</h2><p class="soft" id="where"></p><div><button id="wipe">Alles löschen</button></div></section>
+</div>
+</main>
+<div id="toast" role="status" hidden><span></span><button>Rückgängig</button></div>
+<nav aria-label="Bereiche"><a href="#jetzt">Jetzt</a><a href="#verlauf">Verlauf</a><a href="#plan">Mein Plan</a></nav>
+<script>
+{
+const $=i=>document.getElementById(i),KEY='zuckerwelle_v1';
+const T={hunger:['Hunger','Iss etwas Richtiges, das satt macht: Brot mit Käse, Joghurt mit Nüssen oder ein Ei.'],
+ stress:['Stress','Geh ein paar Minuten raus oder einmal ums Haus, ohne Handy.'],
+ lange:['Langeweile','Ruf jemanden an oder erledige eine kleine Sache, die liegen geblieben ist.'],
+ muede:['Müdigkeit','Trink ein großes Glas Wasser, öffne das Fenster und beweg dich zwei Minuten.'],
+ gewohnt:['Gewohnheit','Putz dir die Zähne oder mach dir einen ungesüßten Tee.'],
+ gesehen:['Süßes in Sicht','Räum es außer Sichtweite oder geh in einen anderen Raum.']};
+const fresh=()=>({ev:{},plan:{},why:'',len:10,pm:0,cleared:0});
+let S=fresh(),run=null,store=true,push=null,wiping=0;
+try{const d=JSON.parse(localStorage.getItem(KEY)||'{}');S={...S,...d.S};run=d.run||null}catch(e){store=false}
+
+/* Speichern: immer im Gerät, zusätzlich im privaten Konto-Speicher, falls die Seite dort läuft */
+const local=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,run}));store=true}catch(e){store=false}};
+const save=()=>{local();push&&push()};
+const merge=(a,b)=>{const c=Math.max(a.cleared||0,b.cleared||0),p=(b.pm||0)>(a.pm||0)?b:a,ev={};
+  for(const s of [a,b])for(const [k,e] of Object.entries(s.ev||{}))if(e.m>c&&(!ev[k]||e.m>ev[k].m))ev[k]=e;
+  return{ev,plan:p.plan||{},why:p.why||'',len:p.len||10,pm:p.pm||0,cleared:c}};
+const list=()=>Object.values(S.ev).filter(e=>!e.del).sort((a,b)=>b.t-a.t);
+const plan=k=>(S.plan[k]||'').trim()||T[k][1];
+const why=()=>S.why.trim()||'Noch keiner eingetragen. Unter „Mein Plan“ kannst du ihn aufschreiben.';
+
+/* Szene */
+let prog=.28;
+const NS=(p)=>(p/.28)*Math.exp(1-p/.28);
+const draw=()=>{const s=$('sea'),w=s.clientWidth,h=s.clientHeight;if(!w)return;
+  const base=h*.93,amp=h*.36,pad=Math.min(46,w*.1),X=p=>pad+p*(w-2*pad),P=x=>Math.max(0,(x-pad)/(w-2*pad)),Y=x=>base-amp*NS(P(x));
+  const wave=f=>{let d='M0 '+h;for(let x=0;x<=w+8;x+=8)d+=' L'+x+' '+f(x).toFixed(1);return d+' L'+(w+8)+' '+h+'Z'};
+  const x=X(prog),y=Y(x),k=(1.15-.75*prog)*Math.min(1,h/360),a=Math.atan2(Y(x+6)-Y(x-6),12)*57.3*.6;
+  s.innerHTML=`<circle cx="${w*.86}" cy="${h*.52}" r="${h*.12}" fill="var(--sun)"/>
+  <path fill="var(--far)" d="${wave(x=>h*.72+Math.sin(x/90+1)*h*.05)}"/>
+  <path fill="var(--mid)" d="${wave(x=>h*.83+Math.sin(x/65)*h*.035)}"/>
+  <path fill="var(--sea)" d="${wave(Y)}"/>
+  <g transform="translate(${x} ${y+4}) rotate(${a}) scale(${k})">
+   <path fill="#fff" d="M0-84 42-64 0-44-42-64Z"/><path fill="#ffe9ef" d="M-42-64 0-44V4L-42-16Z"/><path fill="#f7bccd" d="M42-64 0-44V4L42-16Z"/>
+   <g fill="#3d0417"><ellipse cx="-29" cy="-36" rx="3.4" ry="5"/><ellipse cx="-13" cy="-28" rx="3.4" ry="5"/></g>
+   <path d="M-28-24q6 10 14 6" fill="none" stroke="#3d0417" stroke-width="3" stroke-linecap="round"/></g>`};
+const ro=new ResizeObserver(draw);ro.observe($('sea'));
+
+/* Atmen */
+let phase=0,bt=0;
+const breathe=()=>{clearTimeout(bt);if(!run||$('p-breath').hidden||$('v-jetzt').hidden||left()<=0||run.end){phase=0;return}
+  phase=!phase;$('ball').className=phase?'in':'out';$('ball').textContent=phase?'Einatmen':'Ausatmen';bt=setTimeout(breathe,phase?4000:6000)};
+/* Zahlenspiel */
+let next=1,g0=0;
+const game=()=>{next=1;const n=[...Array(16)].map((_,i)=>i+1);for(let i=15;i;i--){const j=Math.random()*(i+1)|0;[n[i],n[j]]=[n[j],n[i]]}
+  $('gmsg').textContent='Tippe die Zahlen von 1 bis 16 der Reihe nach an.';$('grid').innerHTML=n.map(v=>`<button data-n="${v}">${v}</button>`).join('')};
+$('grid').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(+b.dataset.n!==next){$('gmsg').textContent='Such die '+next+'.';return}
+  if(next===1)g0=Date.now();b.disabled=true;
+  if(next++===16){const s=Math.round((Date.now()-g0)/1000);game();$('gmsg').textContent='Fertig in '+s+' Sekunden. Neue Runde, wieder ab 1.'}};
+const tab=n=>{for(const k of ['breath','game','why']){$('p-'+k).hidden=k!==n;$('t-'+k).setAttribute('aria-selected',k===n)}breathe()};
+for(const k of ['breath','game','why'])$('t-'+k).onclick=()=>tab(k);
+
+/* Ablauf */
+const left=()=>run?run.t+run.len*1000-Date.now():0;
+const pressed=(box,v)=>{for(const b of $(box).children)b.setAttribute('aria-pressed',b.dataset.v===String(v))};
+const five=[1,2,3,4,5].map(v=>`<button data-v="${v}">${v}</button>`).join('');
+$('before').innerHTML=$('after').innerHTML=five;
+$('trig').innerHTML=Object.entries(T).map(([k,v])=>`<button data-v="${k}">${v[0]}</button>`).join('');
+const pick=(box,f)=>$(box).onclick=e=>{const b=e.target.closest('button');if(b&&run){run[f]=f==='tr'?b.dataset.v:+b.dataset.v;local();now()}};
+pick('before','b');pick('after','a');pick('trig','tr');
+const now=()=>{const st=!run?'idle':run.end||left()<=0?'end':'ride';
+  for(const k of ['idle','ride','end'])$('s-'+k).hidden=k!==st;
+  $('head').hidden=st==='ride';$('clock').hidden=st!=='ride';
+  $('head').textContent=st==='end'?'Die Welle ist durch':'Zuckerwelle';
+  $('mins').textContent=S.len;$('why0').textContent=$('p-why').textContent=why();
+  if(st==='idle'){$('sub').textContent='Verlangen steigt an, erreicht einen Höhepunkt und flacht meist wieder ab.';prog=.28}
+  if(st==='end'){$('sub').textContent='Du hast abgewartet, statt sofort zuzugreifen.';prog=1;pressed('after',run.a)}
+  if(st==='ride'){pressed('before',run.b);pressed('trig',run.tr);$('tip').textContent=T[run.tr]?plan(run.tr):'';tick()}
+  draw()};
+const tick=()=>{if(!run||run.end)return;const l=left();if(l<=0){if(!$('s-end').hidden)return;try{navigator.vibrate&&navigator.vibrate([200,100,200])}catch(e){}now();scrollTo(0,0);return}
+  const s=Math.ceil(l/1000);$('clock').textContent=(s/60|0)+':'+String(s%60).padStart(2,'0');
+  prog=1-l/(run.len*1000);$('sub').textContent=prog<.2?'Die Welle baut sich auf. Das ist normal.':prog<.45?'Das kann der Höhepunkt sein. Bleib oben.':prog<.8?'Halte durch, der Würfel schmilzt.':'Fast am Ufer.';draw()};
+setInterval(tick,1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+const top0=()=>{now();scrollTo(0,0)};
+$('start').onclick=()=>{run={t:Date.now(),len:S.len*60};local();game();top0();tab('breath')};
+$('done').onclick=()=>{run.end=Date.now();local();top0()};
+$('more').onclick=()=>{const n=Date.now();run.len=(n-run.t)/1000+300;delete run.end;delete run.a;local();top0();breathe()};
+$('cancel').onclick=()=>{const old=run;run=null;local();top0();toast('Abgebrochen, nicht gespeichert.',()=>{run=old;local();top0();breathe()})};
+const finish=ok=>{const n=Date.now(),id=n.toString(36)+Math.random().toString(36).slice(2,6);
+  S.ev[id]={id,t:run.t,s:Math.max(1,Math.round(Math.min(run.len,((run.end||n)-run.t)/1000))),b:run.b||0,a:run.a||0,tr:run.tr||'',ok,m:n};
+  run=null;save();now();location.hash='verlauf';show();
+  toast(ok?'Gespeichert. Stark gemacht!':'Notiert. Ein Ausrutscher macht nichts kaputt.')};
+$('save').onclick=()=>finish(1);$('ate').onclick=$('ate2').onclick=()=>finish(0);
+
+/* Verlauf */
+const bars=r=>{const m=Math.max(1,...r.map(x=>x[1]));return r.map(([n,v])=>`<div class="bar${v===m?' top':''}"><span>${n}</span><span><i style="width:${v/m*100}%"></i></span><b>${v}</b></div>`).join('')};
+const fmt=new Intl.DateTimeFormat('de-DE',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const history=()=>{const L=list(),el=$('v-verlauf');
+  if(!L.length){el.innerHTML='<h1>Verlauf</h1><p class="tip">Hier siehst du nach deiner ersten Welle, wie oft du standhältst, was dich verleitet und zu welcher Tageszeit.</p><div><a href="#jetzt" style="color:var(--sun)">Zum Startknopf</a></div>';return}
+  const ok=L.filter(e=>e.ok).length,r=L.filter(e=>e.b&&e.a),av=k=>(r.reduce((s,e)=>s+ +e[k],0)/r.length).toFixed(1).replace('.',',');
+  const tr=Object.entries(T).map(([k,v])=>[v[0],L.filter(e=>e.tr===k).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
+  const tz=[['Morgens',5,11],['Mittags',11,14],['Nachmittags',14,18],['Abends',18,23],['Nachts',23,29]].map(([n,a,b])=>[n,L.filter(e=>{let h=new Date(+e.t).getHours();if(h<5)h+=24;return h>=a&&h<b}).length]);
+  el.innerHTML=`<h1>Verlauf</h1><div><div class="num">${ok}</div><p class="tip">${ok===1?'Welle':'Wellen'} überstanden, von insgesamt ${L.length}.</p>${r.length?`<p class="soft">Verlangen im Schnitt: vorher ${av('b')}, danach ${av('a')} von 5.</p>`:''}</div>
+  ${tr.length?`<section><h2>Was dich verleitet</h2>${bars(tr)}</section>`:''}<section><h2>Wann es kommt</h2>${bars(tz)}</section>
+  <section><h2>Alle Einträge</h2><ul>${L.slice(0,100).map(e=>`<li><span>${e.ok?'Überstanden':'Genascht'}${T[e.tr]?', '+T[e.tr][0]:''}<small>${fmt.format(+e.t)}, ${Math.max(1,Math.round(e.s/60))} Min.${e.b&&e.a?`, Stärke ${+e.b} auf ${+e.a}`:''}</small></span><button data-id="${encodeURIComponent(e.id)}">Löschen</button></li>`).join('')}</ul>${L.length>100?'<p class="soft">Die neuesten 100 Einträge.</p>':''}</section>`};
+$('v-verlauf').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;const x=S.ev[decodeURIComponent(b.dataset.id)];
+  const set=d=>{S.ev[x.id]={...x,del:d,m:Date.now()};save();history()};set(1);toast('Eintrag gelöscht.',()=>set(0))};
+
+/* Plan */
+$('plans').innerHTML=Object.entries(T).map(([k,v])=>`<label for="p-${k}">Wenn ${({hunger:'ich Hunger habe',stress:'ich Stress habe',lange:'mir langweilig ist',muede:'ich müde bin',gewohnt:'es reine Gewohnheit ist',gesehen:'ich Süßes sehe'})[k]}, dann:<textarea rows="2" id="p-${k}" data-k="${k}"></textarea></label>`).join('');
+const fields=()=>{const put=(e,v)=>{if(e!==document.activeElement)e.value=v};put($('why'),S.why);put($('len'),String(S.len));for(const k in T)put($('p-'+k),S.plan[k]??T[k][1]);
+  $('where').textContent=push?'Gespeichert in deinem privaten Bereich dieser Seite. Nur du kannst die Einträge lesen.':store?'Alles bleibt in diesem Browser auf diesem Gerät. Wenn du die Browserdaten löschst, ist auch der Verlauf weg.':'Dieser Browser erlaubt kein Speichern. Einträge gehen beim Schließen verloren.'};
+let deb=0;$('v-plan').addEventListener('input',e=>{const t=e.target;if(t.id==='why')S.why=t.value;else if(t.id==='len')S.len=+t.value;else if(t.dataset.k)S.plan={...S.plan,[t.dataset.k]:t.value};
+  S.pm=Date.now();local();clearTimeout(deb);deb=setTimeout(save,700)});
+$('wipe').onclick=()=>{const b=$('wipe');if(!wiping){b.textContent='Wirklich alles löschen?';wiping=setTimeout(()=>{wiping=0;b.textContent='Alles löschen'},5000);return}
+  clearTimeout(wiping);wiping=0;b.textContent='Alles löschen';const n=Date.now();clearTimeout(deb);S={...fresh(),pm:n,cleared:n};run=null;save();now();show();toast('Alles gelöscht.')};
+
+let tt=0;const toast=(m,undo)=>{const t=$('toast'),b=t.lastElementChild;t.firstElementChild.textContent=m;b.hidden=!undo;b.onclick=()=>{t.hidden=true;undo()};t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,6000)};
+const show=()=>{let v=location.hash.slice(1);if(!['verlauf','plan'].includes(v))v='jetzt';
+  for(const k of ['jetzt','verlauf','plan'])$('v-'+k).hidden=k!==v;
+  for(const a of document.querySelectorAll('nav a'))a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current');
+  if(v==='verlauf')history();if(v==='plan')fields();now();breathe();scrollTo(0,0)};
+addEventListener('hashchange',show);game();show();
+
+/* Privater Konto-Speicher (nur als Claude-Artefakt) */
+(async()=>{if(!window.claude?.use)return;try{
+  const [db,user]=await Promise.all([claude.use('db'),claude.use('user')]);if(!db||!user)return;
+  const id=await user.id();if(!id)return;const doc=db.doc('data/users/'+id+'/state');let q=Promise.resolve();
+  const write=()=>{q=q.then(()=>doc.set(JSON.parse(JSON.stringify(S)))).catch(()=>toast('Nur auf diesem Gerät gespeichert, der Abgleich hat nicht geklappt.'))};
+  doc.onSnapshot(s=>{if(s.metadata?.fromCache&&!s.exists)return;const first=!push,mine=S.pm||Object.keys(S.ev).length;
+    if(s.exists)S=merge(S,s.data());local();if(!s.metadata?.fromCache&&first){push=write;if(mine)write()}
+    if(!$('v-verlauf').hidden)history();if(!$('v-plan').hidden)fields();now()},()=>{});
+}catch(e){}})();
+/* Offline-Betrieb als installierte Web-App */
+if('serviceWorker' in navigator&&self===top&&!window.claude)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
